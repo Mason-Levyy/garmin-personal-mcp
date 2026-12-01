@@ -5,9 +5,8 @@ from fit_files import (
     LAP,
     LAP_LAYOUT,
     RECORD,
-    UINT8,
+    RECORD_LAYOUT,
     UINT16,
-    UINT32,
     definition,
     fit_file,
     lap_values,
@@ -15,8 +14,6 @@ from fit_files import (
 )
 
 from garmin_personal_mcp import fit
-
-RECORD_LAYOUT = ((253, UINT32), (3, UINT8))
 
 
 def laps(data):

@@ -11,9 +11,11 @@ UINT32 = (4, 0x86, "I")
 
 LAP = 19
 RECORD = 20
+RECORD_LAYOUT = ((253, UINT32), (3, UINT8))
 
 LAP_LAYOUT = (
     (254, UINT16),
+    (253, UINT32),
     (2, UINT32),
     (7, UINT32),
     (8, UINT32),
@@ -68,6 +70,7 @@ def fit_file(*records):
 def lap_values(overrides=None):
     values = {
         254: 0,
+        253: 1100000000,
         2: 1100000000,
         7: 290000,
         8: 280500,

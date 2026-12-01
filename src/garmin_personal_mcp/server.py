@@ -513,7 +513,8 @@ async def garmin_get_activity_laps(activity_id: int) -> dict:
     warmup, cooldown, recovery, interval; set by structured workouts, so
     without one it says little), distance_m, timer_time_s (excludes pauses),
     elapsed_time_s, avg_speed_mps, max_speed_mps, avg_pace_s_per_km,
-    avg_hr, max_hr (bpm), avg_cadence and max_cadence (per minute as the
+    avg_hr, max_hr, end_hr (bpm; end_hr is the heart rate when the lap
+    ended, e.g. at the end of a rep or of its recovery), avg_cadence and max_cadence (per minute as the
     device records them: strides for running, so double them for steps;
     revolutions for cycling), avg_step_length_m, avg_power, max_power
     (watts), total_ascent_m, total_descent_m, and calories. A field the
