@@ -4,6 +4,7 @@ import sys
 
 import requests
 from conftest import FakeClient
+from fit_files import LAP, LAP_LAYOUT, definition, fit_file, lap_values, message, zipped
 from garmin_personal_api import HttpError
 from mcp import Client, StdioServerParameters
 from mcp.server.mcpserver import MCPServer
@@ -29,7 +30,7 @@ def test_stdio_lists_tools_and_returns_input_errors():
         )
         async with Client(params) as client:
             tools = (await client.list_tools()).tools
-            assert len(tools) == 27
+            assert len(tools) == 28
             for tool in tools:
                 annotations = tool.annotations
                 assert annotations.open_world_hint is True
@@ -185,3 +186,34 @@ def test_download_that_is_not_a_zip_tells_the_client_why(monkeypatch, tmp_path):
         result.content[0].text
     )
     assert not (tmp_path / "activity-123.zip").exists()
+
+
+def call_laps_tool(monkeypatch, archive):
+    fake = FakeClient()
+    fake.downloads[123] = archive
+    monkeypatch.setattr(garmin_client, "call", lambda op: op(fake))
+
+    async def exercise():
+        async with Client(server.mcp) as client:
+            return await client.call_tool(
+                "garmin_get_activity_laps", {"activity_id": 123}
+            )
+
+    return asyncio.run(exercise())
+
+
+def test_laps_come_back_as_results(monkeypatch):
+    archive = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())),
+    )
+    result = call_laps_tool(monkeypatch, archive)
+    assert not result.is_error
+    rows = json.loads(result.content[0].text)["results"]
+    assert [row["distance_m"] for row in rows] == [1000.0]
+
+
+def test_laps_of_an_activity_without_a_fit_file_tell_the_client_why(monkeypatch):
+    result = call_laps_tool(monkeypatch, zipped("123_ACTIVITY.gpx", b"<gpx/>"))
+    assert result.is_error
+    assert "has no FIT file" in result.content[0].text

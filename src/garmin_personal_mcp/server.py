@@ -16,6 +16,7 @@ from . import (
     day,
     garmin_client,
     hrv,
+    laps,
     nutrition,
     profile,
     sleep,
@@ -483,7 +484,8 @@ async def garmin_search_activities(
 async def garmin_get_activity(activity_id: int) -> dict:
     """Full detail for one activity: summary metrics (distance, time, pace,
     HR, power, cadence, elevation, training effect, calories), device and
-    location metadata, and split/lap summaries.
+    location metadata, and split/lap summaries. For the values of each
+    individual lap, use garmin_get_activity_laps.
 
     activity_id: activityId from garmin_search_activities or garmin_get_day.
     """
@@ -498,6 +500,36 @@ async def garmin_get_activity_workouts(activity_id: int) -> dict:
     activity_id: activityId from garmin_search_activities or garmin_get_day.
     """
     return await fetch(lambda c: activities.get_activity_workouts(c, activity_id))
+
+
+@mcp.tool(title="Get activity laps", annotations=READS_GARMIN)
+async def garmin_get_activity_laps(activity_id: int) -> dict:
+    """Every lap of one activity, in order, read from its original FIT file:
+    auto laps (e.g. each km), lap-button presses, and the steps of a
+    structured workout. Nothing is saved on disk.
+
+    Each row has: lap (1-based), start_time (UTC, ISO 8601), trigger (manual,
+    distance, time, position_*, session_end), intensity (active, rest,
+    warmup, cooldown, recovery, interval; set by structured workouts, so
+    without one it says little), distance_m, timer_time_s (excludes pauses),
+    elapsed_time_s, avg_speed_mps, max_speed_mps, avg_pace_s_per_km,
+    avg_hr, max_hr (bpm), avg_cadence and max_cadence (per minute as the
+    device records them: strides for running, so double them for steps;
+    revolutions for cycling), avg_step_length_m, avg_power, max_power
+    (watts), total_ascent_m, total_descent_m, and calories. A field the
+    device didn't record is left out.
+
+    Laps of a second or two usually come from a double press of the lap
+    button. Activities imported from other services (e.g. Strava) often
+    hold a single lap. For totals grouped by split type, use
+    garmin_get_activity.
+
+    activity_id: activityId from garmin_search_activities or garmin_get_day.
+    """
+    try:
+        return await fetch(lambda c: laps.get_activity_laps(c, activity_id))
+    except laps.LapsError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool(title="Download activity file", annotations=SAVES_LOCAL_FILE)

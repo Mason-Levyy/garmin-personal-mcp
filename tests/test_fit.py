@@ -1,0 +1,129 @@
+import struct
+
+import pytest
+from fit_files import (
+    LAP,
+    LAP_LAYOUT,
+    RECORD,
+    UINT8,
+    UINT16,
+    UINT32,
+    definition,
+    fit_file,
+    lap_values,
+    message,
+)
+
+from garmin_personal_mcp import fit
+
+RECORD_LAYOUT = ((253, UINT32), (3, UINT8))
+
+
+def laps(data):
+    return list(fit.messages(data, LAP))
+
+
+def test_reads_every_field_of_a_lap():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())
+    )
+    assert laps(data) == [lap_values()]
+
+
+def test_skips_other_message_types():
+    data = fit_file(
+        definition(0, RECORD, RECORD_LAYOUT),
+        definition(1, LAP, LAP_LAYOUT),
+        message(0, RECORD_LAYOUT, {253: 1, 3: 120}),
+        message(1, LAP_LAYOUT, lap_values({254: 0})),
+        message(0, RECORD_LAYOUT, {253: 2, 3: 121}),
+        message(1, LAP_LAYOUT, lap_values({254: 1})),
+    )
+    assert [lap[254] for lap in laps(data)] == [0, 1]
+
+
+def test_a_redefined_local_type_uses_its_new_definition():
+    data = fit_file(
+        definition(0, RECORD, RECORD_LAYOUT),
+        message(0, RECORD_LAYOUT, {253: 1, 3: 120}),
+        definition(0, LAP, LAP_LAYOUT),
+        message(0, LAP_LAYOUT, lap_values()),
+    )
+    assert len(laps(data)) == 1
+
+
+def test_reads_big_endian_messages():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT, byte_order=">"),
+        message(0, LAP_LAYOUT, lap_values(), byte_order=">"),
+    )
+    assert laps(data) == [lap_values()]
+
+
+def test_reads_messages_with_a_compressed_timestamp_header():
+    data = fit_file(
+        definition(2, LAP, LAP_LAYOUT),
+        message(2, LAP_LAYOUT, lap_values(), compressed=True),
+    )
+    assert laps(data) == [lap_values()]
+
+
+def test_skips_developer_fields():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT, developer=(2, 4)),
+        message(0, LAP_LAYOUT, lap_values({254: 0}), developer=b"\x01" * 6),
+        message(0, LAP_LAYOUT, lap_values({254: 1}), developer=b"\x02" * 6),
+    )
+    assert [lap[254] for lap in laps(data)] == [0, 1]
+
+
+def test_leaves_out_fields_holding_the_invalid_value():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT),
+        message(0, LAP_LAYOUT, lap_values({15: 0xFF, 120: 0xFFFF})),
+    )
+    (lap,) = laps(data)
+    assert 15 not in lap
+    assert 120 not in lap
+
+
+def test_leaves_out_arrays():
+    layout = ((254, UINT16), (100, (4, 0x84, "HH")))
+    data = fit_file(definition(0, LAP, layout), b"\x00" + struct.pack("<HHH", 3, 7, 8))
+    assert laps(data) == [{254: 3}]
+
+
+def test_reads_chained_files():
+    first = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values({254: 0}))
+    )
+    second = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values({254: 1}))
+    )
+    assert [lap[254] for lap in laps(first + second)] == [0, 1]
+
+
+def test_ignores_padding_after_the_last_file():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())
+    )
+    assert len(laps(data + b"\0" * 16)) == 1
+
+
+def test_rejects_a_file_that_is_not_fit():
+    with pytest.raises(fit.FitDecodeError, match="isn't a FIT file"):
+        laps(b"<?xml version='1.0'?><gpx></gpx>")
+
+
+def test_rejects_a_truncated_file():
+    data = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())
+    )
+    with pytest.raises(fit.FitDecodeError, match="ends in the middle"):
+        laps(data[:-12])
+
+
+def test_rejects_data_before_its_definition():
+    data = fit_file(message(0, LAP_LAYOUT, lap_values()))
+    with pytest.raises(fit.FitDecodeError, match="before its definition"):
+        laps(data)

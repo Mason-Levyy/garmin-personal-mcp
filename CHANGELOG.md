@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `garmin_get_activity_laps`: every lap of an activity (auto laps,
+  lap-button presses, workout steps) with time, distance, pace, heart rate,
+  cadence, step length, power, and ascent. It reads the lap messages of the
+  activity's original FIT file in memory, with a small FIT decoder that needs
+  no new dependency, and saves nothing on disk. `garmin_get_activity` now
+  points to it for per-lap values.
 - `garmin_get_vo2_max`: daily VO2 Max across a date range, optionally filtered
   by sport (the `/metrics-service/metrics/maxmet/daily` endpoint, which had no
   tool yet). Ranges longer than 366 days, the most Garmin accepts per request,
