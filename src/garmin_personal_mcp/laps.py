@@ -7,6 +7,9 @@ import zlib
 from . import activities, fit
 
 LAP_MESSAGE = 19
+SESSION_MESSAGE = 18
+SESSION_SPORT = 5
+SESSION_SUB_SPORT = 6
 RECORD_MESSAGE = 20
 TIMESTAMP = 253
 RECORD_HEART_RATE = 3
@@ -115,13 +118,12 @@ class LapsError(ValueError):
 
 
 def get_activity_laps(client, activity_id: int, sport: str | None = None) -> list[dict]:
-    """Garmin serves a leg of a multisport activity the file of the whole
-    event, so sport keeps only the laps of one sport."""
     data = fit_file(client, activity_id)
     try:
         samples = heart_rate_samples(data)
+        sessions = session_sports(data)
         rows = [
-            lap_row(number, message, samples)
+            lap_row(number, message, samples, sessions)
             for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
         ]
     except fit.FitDecodeError as exc:
@@ -132,7 +134,24 @@ def get_activity_laps(client, activity_id: int, sport: str | None = None) -> lis
         ) from exc
     if sport is None:
         return rows
-    return [row for row in rows if row.get("sport") == sport]
+    return laps_of_sport(rows, sport, activity_id)
+
+
+def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
+    """Garmin serves a leg of a multisport activity the file of the whole
+    event, so sport keeps one leg. A file that names no sport at all has
+    nothing to filter on, so all its laps come back."""
+    sports = sorted({row["sport"] for row in rows if "sport" in row})
+    if not sports:
+        return rows
+    kept = [row for row in rows if row.get("sport") == sport]
+    if not kept:
+        raise LapsError(
+            f"Activity {activity_id} has no laps with sport '{sport}'. "
+            f"Its laps are: {', '.join(str(name) for name in sports)}. "
+            "Pass one of those, or leave sport out for every lap."
+        )
+    return kept
 
 
 def fit_file(client, activity_id: int) -> bytes:
@@ -163,6 +182,26 @@ def heart_rate_samples(data: bytes) -> list[tuple[int, int]]:
     return sorted(samples)
 
 
+def session_sports(data: bytes) -> list[tuple[float, float, dict]]:
+    sessions = []
+    for session in fit.messages(data, SESSION_MESSAGE):
+        if START_TIME not in session:
+            continue
+        start = session[START_TIME]
+        end = start + session.get(ELAPSED_TIME, 0) / 1000
+        sessions.append((start, end, session))
+    return sessions
+
+
+def session_of(sessions: list[tuple[float, float, dict]], lap_start: int | None):
+    if len(sessions) == 1:
+        return sessions[0][2]
+    for start, end, session in sessions:
+        if lap_start is not None and start <= lap_start <= end:
+            return session
+    return None
+
+
 def end_time(message: fit.FieldValues) -> float | None:
     """Garmin watches write the activity's start in every lap's timestamp
     field, so the end of a lap comes from its start and elapsed time."""
@@ -184,8 +223,23 @@ def end_hr(samples: list[tuple[int, int]], lap_end: float) -> int | None:
     return heart_rate
 
 
+def add_session_sport(row: dict, session: dict | None) -> None:
+    """Some apps (e.g. Tacx) write the sport only in the session message."""
+    if session is None:
+        return
+    if SESSION_SPORT in session:
+        sport = session[SESSION_SPORT]
+        row["sport"] = SPORTS.get(sport, sport)
+    if SESSION_SUB_SPORT in session:
+        sub_sport = session[SESSION_SUB_SPORT]
+        row["sub_sport"] = SUB_SPORTS.get(sub_sport, sub_sport)
+
+
 def lap_row(
-    number: int, message: fit.FieldValues, samples: list[tuple[int, int]]
+    number: int,
+    message: fit.FieldValues,
+    samples: list[tuple[int, int]],
+    sessions: list[tuple[float, float, dict]],
 ) -> dict:
     """Garmin devices write enhanced_avg_speed (field 110) next to the 16-bit
     avg_speed, which overflows above 65.5 m/s, so the enhanced value wins."""
@@ -196,6 +250,8 @@ def lap_row(
     for field, name, names in ENUM_FIELDS:
         if field in message:
             row[name] = names.get(message[field], message[field])
+    if "sport" not in row:
+        add_session_sport(row, session_of(sessions, message.get(START_TIME)))
     for field, name, scale in LAP_FIELDS:
         if field not in message:
             continue

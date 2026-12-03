@@ -7,6 +7,8 @@ from fit_files import (
     LAP_LAYOUT,
     RECORD,
     RECORD_LAYOUT,
+    SESSION,
+    SESSION_LAYOUT,
     definition,
     fit_file,
     lap_values,
@@ -211,3 +213,50 @@ def test_end_hr_reads_samples_with_compressed_timestamps(client):
     )
     (row,) = laps.get_activity_laps(client, 123)
     assert row["end_hr"] == 158
+
+
+def activity_with_sessions(sessions, *values):
+    return zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(1, SESSION, SESSION_LAYOUT),
+            *(message(0, LAP_LAYOUT, lap) for lap in values),
+            *(message(1, SESSION_LAYOUT, session) for session in sessions),
+        ),
+    )
+
+
+def test_a_lap_without_sport_takes_its_sessions(client):
+    client.downloads[123] = activity_with_sessions(
+        [{2: 900, 7: 3000000, 5: 2, 6: 6}],
+        lap_values({25: 0xFF, 39: 0xFF}),
+    )
+    (row,) = laps.get_activity_laps(client, 123, sport="cycling")
+    assert row["sport"] == "cycling"
+    assert row["sub_sport"] == "indoor_cycling"
+
+
+def test_laps_without_sport_match_the_session_they_fall_in(client):
+    client.downloads[123] = activity_with_sessions(
+        [{2: 1000, 7: 600000, 5: 2, 6: 0}, {2: 1700, 7: 600000, 5: 1, 6: 0}],
+        lap_values({2: 1100, 25: 0xFF, 39: 0xFF}),
+        lap_values({254: 1, 2: 1800, 25: 0xFF, 39: 0xFF}),
+    )
+    rows = laps.get_activity_laps(client, 123)
+    assert [row["sport"] for row in rows] == ["cycling", "running"]
+
+
+def test_a_sport_the_file_lacks_lists_the_ones_it_has(client):
+    client.downloads[123] = activity_with_laps(
+        lap_values({25: 2}), lap_values({254: 1, 25: 1})
+    )
+    with pytest.raises(laps.LapsError, match="Its laps are: cycling, running"):
+        laps.get_activity_laps(client, 123, sport="run")
+
+
+def test_a_file_that_names_no_sport_returns_every_lap(client):
+    client.downloads[123] = activity_with_laps(
+        lap_values({25: 0xFF, 39: 0xFF}), lap_values({254: 1, 25: 0xFF, 39: 0xFF})
+    )
+    assert len(laps.get_activity_laps(client, 123, sport="running")) == 2

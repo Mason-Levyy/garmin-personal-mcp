@@ -542,7 +542,10 @@ async def garmin_get_activity_laps(activity_id: int, sport: str | None = None) -
     activity_id: activityId from garmin_search_activities or garmin_get_day.
     sport: keep only the laps of this sport, e.g. running. Garmin serves a
     leg of a multisport activity the file of the whole event, so pass the
-    leg's sport to get only its laps (default: all laps).
+    leg's sport to get only its laps (default: all laps). A lap with no
+    sport of its own takes its session's; when the file names no sport at
+    all, every lap comes back. A sport the file doesn't have is an error
+    that lists the sports it does have.
     """
     try:
         return await fetch(lambda c: laps.get_activity_laps(c, activity_id, sport))
