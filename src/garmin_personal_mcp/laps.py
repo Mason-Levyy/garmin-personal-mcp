@@ -2,6 +2,7 @@ import bisect
 import datetime
 import io
 import zipfile
+import zlib
 
 from . import activities, fit
 
@@ -29,12 +30,18 @@ LAP_FIELDS = (
     (20, "max_power", 1),
     (21, "total_ascent_m", 1),
     (22, "total_descent_m", 1),
+    (33, "normalized_power", 1),
     (11, "calories", 1),
+    (32, "num_lengths", 1),
+    (40, "num_active_lengths", 1),
 )
 START_TIME = 2
 ELAPSED_TIME = 7
 INTENSITY = 23
 TRIGGER = 24
+SPORT = 25
+SUB_SPORT = 39
+SWIM_STROKE = 38
 
 INTENSITIES = {
     0: "active",
@@ -44,6 +51,43 @@ INTENSITIES = {
     4: "recovery",
     5: "interval",
     6: "other",
+}
+SPORTS = {
+    0: "generic",
+    1: "running",
+    2: "cycling",
+    3: "transition",
+    4: "fitness_equipment",
+    5: "swimming",
+    10: "training",
+    11: "walking",
+    15: "rowing",
+    17: "hiking",
+    18: "multisport",
+}
+SUB_SPORTS = {
+    0: "generic",
+    1: "treadmill",
+    2: "street",
+    3: "trail",
+    4: "track",
+    5: "spin",
+    6: "indoor_cycling",
+    7: "road",
+    8: "mountain",
+    14: "indoor_rowing",
+    17: "lap_swimming",
+    18: "open_water",
+    20: "strength_training",
+}
+SWIM_STROKES = {
+    0: "freestyle",
+    1: "backstroke",
+    2: "breaststroke",
+    3: "butterfly",
+    4: "drill",
+    5: "mixed",
+    6: "im",
 }
 TRIGGERS = {
     0: "manual",
@@ -57,16 +101,26 @@ TRIGGERS = {
     8: "fitness_equipment",
 }
 
+ENUM_FIELDS = (
+    (TRIGGER, "trigger", TRIGGERS),
+    (INTENSITY, "intensity", INTENSITIES),
+    (SPORT, "sport", SPORTS),
+    (SUB_SPORT, "sub_sport", SUB_SPORTS),
+    (SWIM_STROKE, "swim_stroke", SWIM_STROKES),
+)
+
 
 class LapsError(ValueError):
     pass
 
 
-def get_activity_laps(client, activity_id: int) -> list[dict]:
+def get_activity_laps(client, activity_id: int, sport: str | None = None) -> list[dict]:
+    """Garmin serves a leg of a multisport activity the file of the whole
+    event, so sport keeps only the laps of one sport."""
     data = fit_file(client, activity_id)
     try:
         samples = heart_rate_samples(data)
-        return [
+        rows = [
             lap_row(number, message, samples)
             for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
         ]
@@ -76,6 +130,9 @@ def get_activity_laps(client, activity_id: int) -> list[dict]:
             "garmin_download_activity saves the original file if you want to "
             "inspect it."
         ) from exc
+    if sport is None:
+        return rows
+    return [row for row in rows if row.get("sport") == sport]
 
 
 def fit_file(client, activity_id: int) -> bytes:
@@ -88,7 +145,13 @@ def fit_file(client, activity_id: int) -> bytes:
                 f"{', '.join(files.namelist()) or 'nothing'}), so it has no laps "
                 "to read. Activities uploaded as GPX or TCX are stored that way."
             )
-        return files.read(names[0])
+        try:
+            return files.read(names[0])
+        except (zipfile.BadZipFile, zlib.error) as exc:
+            raise LapsError(
+                f"Garmin's file for activity {activity_id} is damaged ({exc}), "
+                "so its laps can't be read. Try again later."
+            ) from exc
 
 
 def heart_rate_samples(data: bytes) -> list[tuple[int, int]]:
@@ -130,10 +193,9 @@ def lap_row(
     if START_TIME in message:
         start = FIT_EPOCH + datetime.timedelta(seconds=message[START_TIME])
         row["start_time"] = start.isoformat()
-    if TRIGGER in message:
-        row["trigger"] = TRIGGERS.get(message[TRIGGER], message[TRIGGER])
-    if INTENSITY in message:
-        row["intensity"] = INTENSITIES.get(message[INTENSITY], message[INTENSITY])
+    for field, name, names in ENUM_FIELDS:
+        if field in message:
+            row[name] = names.get(message[field], message[field])
     for field, name, scale in LAP_FIELDS:
         if field not in message:
             continue

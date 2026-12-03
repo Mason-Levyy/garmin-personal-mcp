@@ -28,6 +28,12 @@ LAP_LAYOUT = (
     (120, UINT16),
     (23, ENUM),
     (24, ENUM),
+    (25, ENUM),
+    (39, ENUM),
+    (32, UINT16),
+    (40, UINT16),
+    (38, ENUM),
+    (33, UINT16),
 )
 
 
@@ -83,9 +89,24 @@ def lap_values(overrides=None):
         120: 11800,
         23: 0,
         24: 2,
+        25: 1,
+        39: 0,
+        32: 0xFFFF,
+        40: 0xFFFF,
+        38: 0xFF,
+        33: 0xFFFF,
     }
     values.update(overrides or {})
     return values
+
+
+def recorded(values, layout=LAP_LAYOUT):
+    invalid = {"B": 0xFF, "H": 0xFFFF, "I": 0xFFFFFFFF}
+    return {
+        number: values[number]
+        for number, (_, _, code) in layout
+        if values[number] != invalid[code]
+    }
 
 
 def zipped(name, content):

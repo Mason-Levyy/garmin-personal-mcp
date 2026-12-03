@@ -10,6 +10,7 @@ DEFINITION = 0x40
 DEVELOPER_DATA = 0x20
 BIG_ENDIAN = 1
 BASE_TYPE_NUMBER = 0x1F
+TIMESTAMP = 253
 
 BASE_TYPES = {
     0: ("B", 0xFF),
@@ -52,7 +53,8 @@ class Definition:
 def messages(data: bytes, global_number: int) -> Iterator[FieldValues]:
     """Yields the decoded fields of every data message of one global message
     type. Arrays and strings are skipped, and so are fields holding the FIT
-    invalid value, which devices write for "not recorded"."""
+    invalid value, which devices write for "not recorded". A message sent
+    with a compressed timestamp header gets its full time as field 253."""
     try:
         yield from _all_files(data, global_number)
     except (IndexError, struct.error) as exc:
@@ -78,11 +80,14 @@ def _records(
     data: bytes, position: int, end: int, global_number: int
 ) -> Iterator[FieldValues]:
     definitions: dict[int, Definition] = {}
+    last_timestamp = None
     while position < end:
         header = data[position]
         position += 1
+        time_offset = None
         if header & COMPRESSED_TIMESTAMP:
             local_type = (header >> 5) & 0x03
+            time_offset = header & 0x1F
         else:
             local_type = header & 0x0F
             if header & DEFINITION:
@@ -95,9 +100,35 @@ def _records(
             raise FitDecodeError(
                 f"a data message at byte {position} comes before its definition"
             )
+        timestamp = _timestamp(data, position, definition)
+        if timestamp is None and time_offset is not None and last_timestamp:
+            timestamp = _expand(last_timestamp, time_offset)
+        if timestamp is not None:
+            last_timestamp = timestamp
         if definition.global_number == global_number:
-            yield _values(data, position, definition)
+            values = _values(data, position, definition)
+            if timestamp is not None:
+                values.setdefault(TIMESTAMP, timestamp)
+            yield values
         position += definition.size
+
+
+def _timestamp(data: bytes, position: int, definition: Definition) -> int | None:
+    for number, size, base_type in definition.fields:
+        if number == TIMESTAMP:
+            return _decode(data[position : position + size], base_type, definition)
+        position += size
+    return None
+
+
+def _expand(last_timestamp: int, time_offset: int) -> int:
+    """A compressed timestamp header carries only the low 5 bits of the
+    time; the rest comes from the last full timestamp, rolling over when the
+    offset is smaller than the last one's low bits."""
+    timestamp = (last_timestamp & ~0x1F) + time_offset
+    if time_offset < (last_timestamp & 0x1F):
+        timestamp += 0x20
+    return timestamp
 
 
 def _definition(

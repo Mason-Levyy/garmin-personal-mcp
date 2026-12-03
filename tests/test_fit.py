@@ -6,11 +6,13 @@ from fit_files import (
     LAP_LAYOUT,
     RECORD,
     RECORD_LAYOUT,
+    UINT8,
     UINT16,
     definition,
     fit_file,
     lap_values,
     message,
+    recorded,
 )
 
 from garmin_personal_mcp import fit
@@ -24,7 +26,7 @@ def test_reads_every_field_of_a_lap():
     data = fit_file(
         definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())
     )
-    assert laps(data) == [lap_values()]
+    assert laps(data) == [recorded(lap_values())]
 
 
 def test_skips_other_message_types():
@@ -54,7 +56,7 @@ def test_reads_big_endian_messages():
         definition(0, LAP, LAP_LAYOUT, byte_order=">"),
         message(0, LAP_LAYOUT, lap_values(), byte_order=">"),
     )
-    assert laps(data) == [lap_values()]
+    assert laps(data) == [recorded(lap_values())]
 
 
 def test_reads_messages_with_a_compressed_timestamp_header():
@@ -62,7 +64,7 @@ def test_reads_messages_with_a_compressed_timestamp_header():
         definition(2, LAP, LAP_LAYOUT),
         message(2, LAP_LAYOUT, lap_values(), compressed=True),
     )
-    assert laps(data) == [lap_values()]
+    assert laps(data) == [recorded(lap_values())]
 
 
 def test_skips_developer_fields():
@@ -124,3 +126,16 @@ def test_rejects_data_before_its_definition():
     data = fit_file(message(0, LAP_LAYOUT, lap_values()))
     with pytest.raises(fit.FitDecodeError, match="before its definition"):
         laps(data)
+
+
+def test_compressed_timestamp_headers_get_their_full_time():
+    heart_rate = ((3, UINT8),)
+    data = fit_file(
+        definition(0, RECORD, RECORD_LAYOUT),
+        definition(1, RECORD, heart_rate),
+        message(0, RECORD_LAYOUT, {253: 1000, 3: 120}),
+        bytes([0x80 | (1 << 5) | 12, 121]),
+        bytes([0x80 | (1 << 5) | 2, 122]),
+    )
+    records = list(fit.messages(data, RECORD))
+    assert [(r[253], r[3]) for r in records] == [(1000, 120), (1004, 121), (1026, 122)]

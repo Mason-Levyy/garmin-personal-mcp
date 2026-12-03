@@ -503,32 +503,42 @@ async def garmin_get_activity_workouts(activity_id: int) -> dict:
 
 
 @mcp.tool(title="Get activity laps", annotations=READS_GARMIN)
-async def garmin_get_activity_laps(activity_id: int) -> dict:
+async def garmin_get_activity_laps(activity_id: int, sport: str | None = None) -> dict:
     """Every lap of one activity, in order, read from its original FIT file:
     auto laps (e.g. each km), lap-button presses, and the steps of a
     structured workout. Nothing is saved on disk.
 
-    Each row has: lap (1-based), start_time (UTC, ISO 8601), trigger (manual,
-    distance, time, position_*, session_end), intensity (active, rest,
-    warmup, cooldown, recovery, interval; set by structured workouts, so
-    without one it says little), distance_m, timer_time_s (excludes pauses),
-    elapsed_time_s, avg_speed_mps, max_speed_mps, avg_pace_s_per_km,
-    avg_hr, max_hr, end_hr (bpm; end_hr is the heart rate when the lap
-    ended, e.g. at the end of a rep or of its recovery), avg_cadence and max_cadence (per minute as the
+    Each row has: lap (1-based), start_time (UTC, ISO 8601), sport and
+    sub_sport (e.g. running/track, cycling/indoor_cycling,
+    swimming/lap_swimming), trigger (manual, distance, time, position_*,
+    session_end), intensity (active, rest, warmup, cooldown, recovery,
+    interval; set by structured workouts, so without one it says little),
+    distance_m, timer_time_s (excludes pauses), elapsed_time_s,
+    avg_speed_mps, max_speed_mps, avg_pace_s_per_km, avg_hr, max_hr, end_hr
+    (bpm; end_hr is the heart rate when the lap ended, e.g. at the end of a
+    rep or of its recovery), avg_cadence and max_cadence (per minute as the
     device records them: strides for running, so double them for steps;
-    revolutions for cycling), avg_step_length_m, avg_power, max_power
-    (watts), total_ascent_m, total_descent_m, and calories. A field the
-    device didn't record is left out.
+    revolutions for cycling; strokes for swimming), avg_step_length_m,
+    avg_power, max_power, normalized_power (watts), total_ascent_m,
+    total_descent_m, calories, and for pool swims num_lengths,
+    num_active_lengths (0 on a rest lap) and swim_stroke. For swims, pace
+    per 100 m is avg_pace_s_per_km / 10. A field the device didn't record
+    is left out.
 
     Laps of a second or two usually come from a double press of the lap
     button. Activities imported from other services (e.g. Strava) often
-    hold a single lap. For totals grouped by split type, use
+    hold a single lap, and files from other apps may set every trigger to
+    session_end and no intensity. Strength sessions record sets, not laps,
+    so they return an empty list. For totals grouped by split type, use
     garmin_get_activity.
 
     activity_id: activityId from garmin_search_activities or garmin_get_day.
+    sport: keep only the laps of this sport, e.g. running. Garmin serves a
+    leg of a multisport activity the file of the whole event, so pass the
+    leg's sport to get only its laps (default: all laps).
     """
     try:
-        return await fetch(lambda c: laps.get_activity_laps(c, activity_id))
+        return await fetch(lambda c: laps.get_activity_laps(c, activity_id, sport))
     except laps.LapsError as exc:
         raise ToolError(str(exc)) from exc
 

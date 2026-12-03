@@ -1,3 +1,6 @@
+import io
+import zipfile
+
 import pytest
 from fit_files import (
     LAP,
@@ -38,6 +41,8 @@ def test_one_row_per_lap_with_units_and_names(client):
         "start_time": "2024-11-08T11:33:20+00:00",
         "trigger": "distance",
         "intensity": "active",
+        "sport": "running",
+        "sub_sport": "generic",
         "elapsed_time_s": 290.0,
         "timer_time_s": 280.5,
         "distance_m": 1000.0,
@@ -141,3 +146,68 @@ def test_end_hr_is_left_out_without_heart_rate_samples(client):
     client.downloads[123] = activity_with_samples([lap_values({2: 900, 7: 100000})], [])
     (row,) = laps.get_activity_laps(client, 123)
     assert "end_hr" not in row
+
+
+def test_rows_name_their_sport_and_sport_keeps_one_leg(client):
+    client.downloads[123] = activity_with_laps(
+        lap_values({25: 2, 39: 7}),
+        lap_values({254: 1, 25: 3}),
+        lap_values({254: 2, 25: 1, 39: 3}),
+    )
+    rows = laps.get_activity_laps(client, 123)
+    assert [(row.get("sport"), row.get("sub_sport")) for row in rows] == [
+        ("cycling", "road"),
+        ("transition", "generic"),
+        ("running", "trail"),
+    ]
+    (run,) = laps.get_activity_laps(client, 123, sport="running")
+    assert run["lap"] == 3
+
+
+def test_pool_swim_laps_carry_lengths_and_stroke(client):
+    client.downloads[123] = activity_with_laps(
+        lap_values({25: 5, 39: 17, 32: 2, 40: 2, 38: 0}),
+        lap_values({254: 1, 25: 5, 39: 17, 32: 0, 40: 0, 9: 0, 13: 0, 110: 0}),
+    )
+    swim, rest = laps.get_activity_laps(client, 123)
+    assert swim["num_lengths"] == 2
+    assert swim["num_active_lengths"] == 2
+    assert swim["swim_stroke"] == "freestyle"
+    assert rest["num_active_lengths"] == 0
+    assert rest["distance_m"] == 0
+    assert "avg_pace_s_per_km" not in rest
+
+
+def test_rides_carry_normalized_power(client):
+    client.downloads[123] = activity_with_laps(lap_values({25: 2, 33: 231}))
+    (row,) = laps.get_activity_laps(client, 123)
+    assert row["normalized_power"] == 231
+
+
+def test_a_damaged_fit_file_says_why(client):
+    content = fit_file(
+        definition(0, LAP, LAP_LAYOUT), message(0, LAP_LAYOUT, lap_values())
+    )
+    archive = bytearray(zipped("123_ACTIVITY.fit", content))
+    archive[archive.index(content) + 20] ^= 0xFF
+    client.downloads[123] = bytes(archive)
+    assert zipfile.is_zipfile(io.BytesIO(client.downloads[123]))
+    with pytest.raises(laps.LapsError, match="damaged"):
+        laps.get_activity_laps(client, 123)
+
+
+def test_end_hr_reads_samples_with_compressed_timestamps(client):
+    compressed = definition(1, RECORD, ((3, (1, 0x02, "B")),))
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(2, RECORD, RECORD_LAYOUT),
+            message(2, RECORD_LAYOUT, {253: 992, 3: 150}),
+            compressed,
+            bytes([0x80 | (1 << 5) | (998 & 0x1F), 158]),
+            message(0, LAP_LAYOUT, lap_values({2: 900, 7: 100000})),
+        ),
+    )
+    (row,) = laps.get_activity_laps(client, 123)
+    assert row["end_hr"] == 158
