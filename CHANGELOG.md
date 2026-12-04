@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   original FIT file in memory, with a small FIT decoder that needs no new
   dependency, and saves nothing on disk. `garmin_get_activity` now points to
   it for per-lap values.
+
+## [0.4.0] - 2026-12-04
+
+### Added
+
 - `garmin_get_vo2_max`: daily VO2 Max across a date range, optionally filtered
   by sport (the `/metrics-service/metrics/maxmet/daily` endpoint, which had no
   tool yet). Ranges longer than 366 days, the most Garmin accepts per request,
@@ -134,7 +139,8 @@ All notable changes to this project are documented here. The format follows
 - Streamable HTTP transport (`--http`), with `--allowed-host` for running
   behind a reverse proxy.
 
-[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.1.0...v0.1.1

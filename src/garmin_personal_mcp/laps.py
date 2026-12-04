@@ -196,22 +196,22 @@ def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
 
 
 def fit_file(client, activity_id: int) -> bytes:
-    archive = activities.download_archive(client, activity_id)
-    with zipfile.ZipFile(io.BytesIO(archive)) as files:
-        names = [name for name in files.namelist() if name.lower().endswith(".fit")]
-        if not names:
-            raise LapsError(
-                f"Activity {activity_id} has no FIT file (its download holds "
-                f"{', '.join(files.namelist()) or 'nothing'}), so it has no laps "
-                "to read. Activities uploaded as GPX or TCX are stored that way."
-            )
-        try:
-            return files.read(names[0])
-        except (zipfile.BadZipFile, zlib.error) as exc:
-            raise LapsError(
-                f"Garmin's file for activity {activity_id} is damaged ({exc}), "
-                "so its laps can't be read. Try again later."
-            ) from exc
+    archive, files = activities.download_archive(client, activity_id)
+    fit_names = [name for name in files if name.lower().endswith(".fit")]
+    if not fit_names:
+        raise LapsError(
+            f"Activity {activity_id} has no FIT file (its download holds "
+            f"{', '.join(files) or 'nothing'}), so it has no laps to read. "
+            "Activities uploaded as GPX or TCX are stored that way."
+        )
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+            return zipped.read(fit_names[0])
+    except (zipfile.BadZipFile, zlib.error) as exc:
+        raise LapsError(
+            f"Garmin's file for activity {activity_id} is damaged ({exc}), "
+            "so its laps can't be read. Try again later."
+        ) from exc
 
 
 def heart_rate_samples(data: bytes) -> list[tuple[int, int]]:

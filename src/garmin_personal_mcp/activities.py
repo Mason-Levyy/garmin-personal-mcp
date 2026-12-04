@@ -129,21 +129,22 @@ def get_activity_workouts(client, activity_id: int) -> list | None:
     return client.get(f"/activity-service/activity/{activity_id}/workouts")
 
 
-def download_archive(client, activity_id: int) -> bytes:
+def download_archive(client, activity_id: int) -> tuple[bytes, list[str]]:
     content = client.download_activity(activity_id)
-    if not zipfile.is_zipfile(io.BytesIO(content)):
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            files = archive.namelist()
+    except zipfile.BadZipFile as exc:
         raise GarminPersonalApiError(
             f"Garmin's response for activity {activity_id} wasn't a ZIP file "
             f"({len(content)} bytes), so nothing was saved. Try again later."
-        )
-    return content
+        ) from exc
+    return content, files
 
 
 def download_activity(client, activity_id: int, directory: Path) -> dict:
-    content = download_archive(client, activity_id)
+    content, files = download_archive(client, activity_id)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"activity-{activity_id}.zip"
     path.write_bytes(content)
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        files = archive.namelist()
     return {"path": str(path), "bytes": len(content), "files": files}

@@ -77,7 +77,10 @@ def test_http_rejects_unapproved_hosts():
                 "/mcp", headers={**headers, "host": "example.test:8491"}, json=request
             )
             assert local.status_code == 200
-            assert other.status_code == (200 if extra_hosts else 421)
+            if extra_hosts:
+                assert other.status_code == 200
+            else:
+                assert other.status_code == 421
 
 
 def test_client_receives_data_and_expected_errors(monkeypatch, tmp_path):
