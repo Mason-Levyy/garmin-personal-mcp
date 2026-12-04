@@ -260,3 +260,27 @@ def test_a_file_that_names_no_sport_returns_every_lap(client):
         lap_values({25: 0xFF, 39: 0xFF}), lap_values({254: 1, 25: 0xFF, 39: 0xFF})
     )
     assert len(laps.get_activity_laps(client, 123, sport="running")) == 2
+
+
+def test_unmapped_sports_come_back_as_strings_the_filter_can_use(client):
+    client.downloads[123] = activity_with_laps(
+        lap_values({25: 41, 39: 0}), lap_values({254: 1, 25: 57, 39: 99})
+    )
+    rows = laps.get_activity_laps(client, 123)
+    assert [(row["sport"], row["sub_sport"]) for row in rows] == [
+        ("kayaking", "generic"),
+        ("sport_57", "sub_sport_99"),
+    ]
+    (row,) = laps.get_activity_laps(client, 123, sport="sport_57")
+    assert row["lap"] == 2
+    with pytest.raises(laps.LapsError, match="kayaking, sport_57"):
+        laps.get_activity_laps(client, 123, sport="run")
+
+
+def test_a_lap_starting_at_a_session_boundary_belongs_to_the_next_session(client):
+    client.downloads[123] = activity_with_sessions(
+        [{2: 1000, 7: 700000, 5: 2, 6: 0}, {2: 1700, 7: 600000, 5: 1, 6: 0}],
+        lap_values({2: 1700, 25: 0xFF, 39: 0xFF}),
+    )
+    (row,) = laps.get_activity_laps(client, 123)
+    assert row["sport"] == "running"

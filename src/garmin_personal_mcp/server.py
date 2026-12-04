@@ -517,7 +517,8 @@ async def garmin_get_activity_laps(activity_id: int, sport: str | None = None) -
 
     Each row has: lap (1-based), start_time (UTC, ISO 8601), sport and
     sub_sport (e.g. running/track, cycling/indoor_cycling,
-    swimming/lap_swimming), trigger (manual, distance, time, position_*,
+    swimming/lap_swimming; a sport the FIT profile table here lacks comes
+    back as sport_<number>), trigger (manual, distance, time, position_*,
     session_end), intensity (active, rest, warmup, cooldown, recovery,
     interval; set by structured workouts, so without one it says little),
     distance_m, timer_time_s (excludes pauses), elapsed_time_s,

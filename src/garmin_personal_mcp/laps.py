@@ -62,11 +62,52 @@ SPORTS = {
     3: "transition",
     4: "fitness_equipment",
     5: "swimming",
+    6: "basketball",
+    7: "soccer",
+    8: "tennis",
+    9: "american_football",
     10: "training",
     11: "walking",
+    12: "cross_country_skiing",
+    13: "alpine_skiing",
+    14: "snowboarding",
     15: "rowing",
+    16: "mountaineering",
     17: "hiking",
     18: "multisport",
+    19: "paddling",
+    20: "flying",
+    21: "e_biking",
+    22: "motorcycling",
+    23: "boating",
+    24: "driving",
+    25: "golf",
+    26: "hang_gliding",
+    27: "horseback_riding",
+    28: "hunting",
+    29: "fishing",
+    30: "inline_skating",
+    31: "rock_climbing",
+    32: "sailing",
+    33: "ice_skating",
+    34: "sky_diving",
+    35: "snowshoeing",
+    36: "snowmobiling",
+    37: "stand_up_paddleboarding",
+    38: "surfing",
+    39: "wakeboarding",
+    40: "water_skiing",
+    41: "kayaking",
+    42: "rafting",
+    43: "windsurfing",
+    44: "kitesurfing",
+    45: "tactical",
+    46: "jumpmaster",
+    47: "boxing",
+    48: "floor_climbing",
+    49: "baseball",
+    53: "diving",
+    62: "hiit",
 }
 SUB_SPORTS = {
     0: "generic",
@@ -194,12 +235,16 @@ def session_sports(data: bytes) -> list[tuple[float, float, dict]]:
 
 
 def session_of(sessions: list[tuple[float, float, dict]], lap_start: int | None):
+    """A lap starting exactly when one session ends and the next begins
+    belongs to the next one, so the latest session that has started wins."""
     if len(sessions) == 1:
         return sessions[0][2]
-    for start, end, session in sessions:
-        if lap_start is not None and start <= lap_start <= end:
-            return session
-    return None
+    if lap_start is None:
+        return None
+    started = [s for s in sessions if s[0] <= lap_start <= s[1]]
+    if not started:
+        return None
+    return max(started, key=lambda s: s[0])[2]
 
 
 def end_time(message: fit.FieldValues) -> float | None:
@@ -223,16 +268,26 @@ def end_hr(samples: list[tuple[int, int]], lap_end: float) -> int | None:
     return heart_rate
 
 
+def enum_name(field: str, names: dict, value: int) -> str | int:
+    """Sports outside the table come back as sport_<FIT number>, so sport
+    and sub_sport are always strings the sport filter can match and sort."""
+    if value in names:
+        return names[value]
+    if field in ("sport", "sub_sport"):
+        return f"{field}_{value}"
+    return value
+
+
 def add_session_sport(row: dict, session: dict | None) -> None:
     """Some apps (e.g. Tacx) write the sport only in the session message."""
     if session is None:
         return
     if SESSION_SPORT in session:
-        sport = session[SESSION_SPORT]
-        row["sport"] = SPORTS.get(sport, sport)
+        row["sport"] = enum_name("sport", SPORTS, session[SESSION_SPORT])
     if SESSION_SUB_SPORT in session:
-        sub_sport = session[SESSION_SUB_SPORT]
-        row["sub_sport"] = SUB_SPORTS.get(sub_sport, sub_sport)
+        row["sub_sport"] = enum_name(
+            "sub_sport", SUB_SPORTS, session[SESSION_SUB_SPORT]
+        )
 
 
 def lap_row(
@@ -249,7 +304,7 @@ def lap_row(
         row["start_time"] = start.isoformat()
     for field, name, names in ENUM_FIELDS:
         if field in message:
-            row[name] = names.get(message[field], message[field])
+            row[name] = enum_name(name, names, message[field])
     if "sport" not in row:
         add_session_sport(row, session_of(sessions, message.get(START_TIME)))
     for field, name, scale in LAP_FIELDS:
