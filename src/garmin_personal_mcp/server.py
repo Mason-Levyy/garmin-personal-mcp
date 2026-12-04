@@ -52,10 +52,6 @@ class UserInputError(ValueError, ToolError):
     pass
 
 
-class ToolActivitySearchError(activities.ActivitySearchError, ToolError):
-    pass
-
-
 def parse_day(value: str | None) -> datetime.date:
     if value is None:
         return datetime.date.today()
@@ -319,9 +315,9 @@ async def garmin_get_weight(
     start: str | None = None, end: str | None = None, include_all: bool = False
 ) -> dict:
     """Daily weight summaries over a range, the range average, and the nearest
-    weigh-ins before and after it (handy when the range itself has none). Weights are in grams; body composition
-    (BMI, body fat %, muscle and bone mass) appears when a smart scale
-    recorded it.
+    weigh-ins before and after it (handy when the range itself has none).
+    Weights are in grams; body composition (BMI, body fat %, muscle and bone
+    mass) appears when a smart scale recorded it.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today).
     include_all: list every weigh-in per day with its time and body
@@ -444,7 +440,7 @@ async def garmin_search_activities(
     try:
         start_area = activities.bounding_box(north, south, east, west)
     except activities.ActivitySearchError as exc:
-        raise ToolActivitySearchError(str(exc)) from exc
+        raise UserInputError(str(exc)) from exc
     filters = activities.ActivitySearch(
         start=first,
         end=last,
