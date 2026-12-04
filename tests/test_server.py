@@ -85,7 +85,7 @@ def test_search_with_only_an_end_date_uses_the_week_before_it(client):
 
 
 def test_search_rejects_a_partial_bounding_box(client):
-    with pytest.raises(activities.ActivitySearchError):
+    with pytest.raises(ValueError, match="all four"):
         asyncio.run(server.garmin_search_activities(north=40.0))
     assert client.calls == []
 
