@@ -1,4 +1,6 @@
+import io
 import struct
+import zipfile
 
 ENUM = (1, 0x00, "B")
 UINT8 = (1, 0x02, "B")
@@ -6,6 +8,8 @@ UINT16 = (2, 0x84, "H")
 UINT32 = (4, 0x86, "I")
 
 LAP = 19
+SESSION = 18
+SESSION_LAYOUT = ((2, UINT32), (7, UINT32), (5, ENUM), (6, ENUM))
 RECORD = 20
 RECORD_LAYOUT = ((253, UINT32), (3, UINT8))
 
@@ -103,3 +107,10 @@ def recorded(values, layout=LAP_LAYOUT):
         for number, (_, _, code) in layout
         if values[number] != invalid[code]
     }
+
+
+def zipped(name, content):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(name, content)
+    return buffer.getvalue()
