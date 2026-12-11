@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `garmin_get_activity_laps`: every lap of an activity (auto laps,
+  lap-button presses, workout steps) with its sport, time, distance, pace,
+  heart rate (including the heart rate when the lap ended), cadence, step
+  length, power and normalized power, ascent, and for pool swims lengths and
+  stroke. An optional `sport` keeps one leg of a multisport activity, whose
+  legs Garmin serves the file of the whole event. It reads the activity's
+  original FIT file in memory, with a small FIT decoder that needs no new
+  dependency, and saves nothing on disk. `garmin_get_activity` now points to
+  it for per-lap values.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
