@@ -3,6 +3,7 @@ import os
 import sys
 from pathlib import Path
 
+import requests
 from garmin_personal_api import GarminPersonalApiError
 
 from . import config, garmin_client, profile
@@ -48,6 +49,13 @@ def run_auth_flow() -> int:
     except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
         print(f"Garmin didn't accept that key, so it wasn't saved: {exc}")
         return 1
+    # Must come before OSError, which requests' JSONDecodeError subclasses.
+    except requests.JSONDecodeError:
+        print(
+            "Garmin's response wasn't JSON, so the key wasn't saved. "
+            f"{garmin_client.NOT_JSON_HINT}"
+        )
+        return 1
     # requests' connection errors and timeouts subclass OSError, and Garmin's
     # client lets them through unwrapped.
     except OSError as exc:
@@ -71,6 +79,9 @@ def run_check() -> int:
         verify()
     except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
         print(f"Not connected: {exc}")
+        return 1
+    except requests.JSONDecodeError:
+        print(f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}")
         return 1
     except OSError as exc:
         print(

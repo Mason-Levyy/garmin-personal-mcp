@@ -14,6 +14,10 @@ RECONNECT_HINT = (
     "(or set GARMIN_PERSONAL_API_KEY)."
 )
 UNREACHABLE_HINT = "Check your internet connection or proxy, then try again."
+NOT_JSON_HINT = (
+    "Try again later; a Garmin maintenance page, or a proxy or captive portal "
+    "in between, can cause this."
+)
 UNAUTHORIZED = 401
 KEY_REJECTED_STATUSES = {400, 401, 403}
 

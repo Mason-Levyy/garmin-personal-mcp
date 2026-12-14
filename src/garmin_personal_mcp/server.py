@@ -3,6 +3,7 @@ import datetime
 from collections.abc import Callable
 from typing import Any, Literal
 
+import requests
 from garmin_personal_api import GarminPersonalApiError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -98,6 +99,12 @@ async def fetch(op: Callable[[Any], Any]) -> dict:
         raise ToolError(str(exc)) from exc
     except GarminPersonalApiError as exc:
         raise ToolError(garmin_error_message(exc)) from exc
+    # Garmin's client parses every 2xx body as JSON. requests' JSONDecodeError
+    # subclasses OSError, so it has to be caught before the branch below.
+    except requests.JSONDecodeError as exc:
+        raise ToolError(
+            f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}"
+        ) from exc
     # A local file error (saving a download) names the file; requests'
     # connection errors and timeouts subclass OSError without one.
     except OSError as exc:
