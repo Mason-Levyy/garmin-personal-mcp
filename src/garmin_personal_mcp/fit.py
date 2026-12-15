@@ -97,7 +97,7 @@ def _records(
                 f"a data message at byte {position} comes before its definition"
             )
         timestamp = _timestamp(data, position, definition)
-        if timestamp is None and time_offset is not None and last_timestamp:
+        if timestamp is None and time_offset is not None and last_timestamp is not None:
             timestamp = _expand(last_timestamp, time_offset)
         if timestamp is not None:
             last_timestamp = timestamp
@@ -112,7 +112,8 @@ def _records(
 def _timestamp(data: bytes, position: int, definition: Definition) -> int | None:
     for number, size, base_type in definition.fields:
         if number == TIMESTAMP:
-            return _decode(data[position : position + size], base_type, definition)
+            raw = data[position : position + size]
+            return _decode(raw, base_type, definition.byte_order)
         position += size
     return None
 
@@ -153,21 +154,22 @@ def _values(data: bytes, position: int, definition: Definition) -> FieldValues:
     for number, size, base_type in definition.fields:
         if position + size > len(data):
             raise FitDecodeError("the file ends in the middle of a message")
-        value = _decode(data[position : position + size], base_type, definition)
+        raw = data[position : position + size]
+        value = _decode(raw, base_type, definition.byte_order)
         if value is not None:
             values[number] = value
         position += size
     return values
 
 
-def _decode(raw: bytes, base_type: int, definition: Definition) -> int | float | None:
+def _decode(raw: bytes, base_type: int, byte_order: str) -> int | float | None:
     layout = BASE_TYPES.get(base_type & BASE_TYPE_NUMBER)
     if layout is None:
         return None
     code, invalid = layout
     if len(raw) != struct.calcsize(code):
         return None
-    value = struct.unpack(definition.byte_order + code, raw)[0]
+    value = struct.unpack(byte_order + code, raw)[0]
     if value == invalid or (isinstance(value, float) and math.isnan(value)):
         return None
     return value

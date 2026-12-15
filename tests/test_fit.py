@@ -139,3 +139,14 @@ def test_compressed_timestamp_headers_get_their_full_time():
     )
     records = list(fit.messages(data, RECORD))
     assert [(r[253], r[3]) for r in records] == [(1000, 120), (1004, 121), (1026, 122)]
+
+
+def test_compressed_timestamp_headers_count_from_a_timestamp_of_zero():
+    data = fit_file(
+        definition(0, RECORD, RECORD_LAYOUT),
+        definition(1, RECORD, ((3, UINT8),)),
+        message(0, RECORD_LAYOUT, {253: 0, 3: 120}),
+        bytes([0x80 | (1 << 5) | 5, 121]),
+    )
+    records = list(fit.messages(data, RECORD))
+    assert [(r[253], r[3]) for r in records] == [(0, 120), (5, 121)]
