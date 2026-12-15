@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A response from Garmin that isn't JSON, such as an HTML maintenance page,
+  is now reported as such by the tools, `auth` and `auth --check`, instead of
+  as "Couldn't reach Garmin" with a hint to check the internet connection.
 ### Changed
 
 - `--host`, `--port` and `--allowed-host` without `--http`, and `--http` or

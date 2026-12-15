@@ -2,6 +2,7 @@ import stat
 import sys
 
 import pytest
+import requests
 
 from garmin_personal_mcp import auth, config, garmin_client
 
@@ -116,6 +117,29 @@ def test_unreachable_garmin_explains_and_saves_nothing(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Couldn't reach Garmin" in output
     assert "didn't accept" not in output
+
+
+def not_json(api_key=None):
+    raise requests.JSONDecodeError("Expecting value", "<html>maintenance</html>", 0)
+
+
+def test_non_json_reply_explains_and_saves_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(auth, "verify", not_json)
+    paste(monkeypatch, "good-key")
+    assert auth.run_auth_flow() == 1
+    assert not config.key_file().exists()
+    output = capsys.readouterr().out
+    assert "wasn't JSON" in output
+    assert "Couldn't reach" not in output
+    assert "didn't accept" not in output
+
+
+def test_check_reports_non_json_reply(monkeypatch, capsys):
+    monkeypatch.setattr(auth, "verify", not_json)
+    assert auth.run_check() == 1
+    output = capsys.readouterr().out
+    assert "wasn't JSON" in output
+    assert "Couldn't reach" not in output
 
 
 def test_check_reports_unreachable_garmin(monkeypatch, capsys):

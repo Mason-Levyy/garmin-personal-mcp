@@ -154,6 +154,10 @@ def test_client_sees_why_garmin_requests_failed(monkeypatch):
             PermissionError(13, "Permission denied", "/downloads/activity-1.zip"),
             ["Couldn't save /downloads/activity-1.zip: Permission denied"],
         ),
+        (
+            requests.JSONDecodeError("Expecting value", "<html>maintenance</html>", 0),
+            ["Garmin's response wasn't JSON", "Try again later"],
+        ),
     ]
 
     async def exercise():
@@ -166,6 +170,8 @@ def test_client_sees_why_garmin_requests_failed(monkeypatch):
                 for fragment in expected:
                     assert fragment in text
                 assert "Personal API key" not in text
+                if isinstance(exc, requests.JSONDecodeError):
+                    assert "Couldn't reach" not in text
 
     asyncio.run(exercise())
 
