@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `--host`, `--port` and `--allowed-host` without `--http`, and `--http` or
+  those flags with `auth`, now log a warning on stderr saying they are
+  ignored. Before, they were ignored silently. The server still starts as
+  before.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
