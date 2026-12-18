@@ -1,3 +1,4 @@
+import datetime
 import math
 import struct
 from collections.abc import Iterator
@@ -11,6 +12,7 @@ DEVELOPER_DATA = 0x20
 BIG_ENDIAN = 1
 BASE_TYPE_NUMBER = 0x1F
 TIMESTAMP = 253
+EPOCH = datetime.datetime(1989, 12, 31, tzinfo=datetime.UTC)
 
 BASE_TYPES = {
     0: ("B", 0xFF),
@@ -31,11 +33,16 @@ BASE_TYPES = {
     16: ("Q", 0),
 }
 
-FieldValues = dict[int, int | float]
+Value = int | float
+FieldValues = dict[int, Value | tuple[Value | None, ...]]
 
 
 class FitDecodeError(ValueError):
     pass
+
+
+def iso_time(timestamp: float) -> str:
+    return (EPOCH + datetime.timedelta(seconds=timestamp)).isoformat()
 
 
 @dataclass(frozen=True)
@@ -162,14 +169,29 @@ def _values(data: bytes, position: int, definition: Definition) -> FieldValues:
     return values
 
 
-def _decode(raw: bytes, base_type: int, byte_order: str) -> int | float | None:
+def _decode(
+    raw: bytes, base_type: int, byte_order: str
+) -> Value | tuple[Value | None, ...] | None:
     layout = BASE_TYPES.get(base_type & BASE_TYPE_NUMBER)
     if layout is None:
         return None
     code, invalid = layout
-    if len(raw) != struct.calcsize(code):
+    size = struct.calcsize(code)
+    if not raw or len(raw) % size:
         return None
-    value = struct.unpack(byte_order + code, raw)[0]
+    count = len(raw) // size
+    values = tuple(
+        _valid(value, invalid)
+        for value in struct.unpack(f"{byte_order}{count}{code}", raw)
+    )
+    if all(value is None for value in values):
+        return None
+    if count == 1:
+        return values[0]
+    return values
+
+
+def _valid(value: Value, invalid: int | None) -> Value | None:
     if value == invalid or (isinstance(value, float) and math.isnan(value)):
         return None
     return value

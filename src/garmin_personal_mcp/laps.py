@@ -1,5 +1,4 @@
 import bisect
-import datetime
 import io
 import zipfile
 import zlib
@@ -14,7 +13,6 @@ RECORD_MESSAGE = 20
 TIMESTAMP = 253
 RECORD_HEART_RATE = 3
 END_HR_MAX_GAP_S = 10
-FIT_EPOCH = datetime.datetime(1989, 12, 31, tzinfo=datetime.UTC)
 
 LAP_FIELDS = (
     (7, "elapsed_time_s", 1000),
@@ -161,21 +159,29 @@ class LapsError(ValueError):
 def get_activity_laps(client, activity_id: int, sport: str | None = None) -> list[dict]:
     data = fit_file(client, activity_id)
     try:
-        samples = heart_rate_samples(data)
-        sessions = session_sports(data)
-        rows = [
-            lap_row(number, message, samples, sessions)
-            for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
-        ]
+        rows = lap_rows(data)
     except fit.FitDecodeError as exc:
-        raise LapsError(
-            f"Couldn't read the FIT file of activity {activity_id}: {exc}. "
-            "garmin_download_activity saves the original file if you want to "
-            "inspect it."
-        ) from exc
+        raise unreadable(activity_id, exc) from exc
     if sport is None:
         return rows
     return laps_of_sport(rows, sport, activity_id)
+
+
+def lap_rows(data: bytes) -> list[dict]:
+    samples = heart_rate_samples(data)
+    sessions = session_sports(data)
+    return [
+        lap_row(number, message, samples, sessions)
+        for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
+    ]
+
+
+def unreadable(activity_id: int, exc: fit.FitDecodeError) -> LapsError:
+    return LapsError(
+        f"Couldn't read the FIT file of activity {activity_id}: {exc}. "
+        "garmin_download_activity saves the original file if you want to "
+        "inspect it."
+    )
 
 
 def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
@@ -285,8 +291,7 @@ def lap_row(
 ) -> dict:
     row: dict = {"lap": number}
     if START_TIME in message:
-        start = FIT_EPOCH + datetime.timedelta(seconds=message[START_TIME])
-        row["start_time"] = start.isoformat()
+        row["start_time"] = fit.iso_time(message[START_TIME])
     for field, name, names in ENUM_FIELDS:
         if field in message:
             row[name] = enum_name(name, names, message[field])
