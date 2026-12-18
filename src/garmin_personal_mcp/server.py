@@ -312,7 +312,8 @@ async def garmin_get_hrv_summaries(
     """Nightly HRV summaries across a date range: last-night average, weekly
     average, baseline band, status, and Garmin's feedback.
 
-    start, end: YYYY-MM-DD inclusive (default: the 7 days ending today).
+    start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
+    length works; long ranges are fetched 366 days at a time.
     """
     first, last = parse_range(start, end)
     return await fetch(lambda c: hrv.get_hrv_summaries(c, first, last))
@@ -605,7 +606,8 @@ async def garmin_get_vo2_max(
 ) -> dict:
     """Daily VO2 Max values across a date range, for trends in aerobic fitness.
 
-    start, end: YYYY-MM-DD inclusive (default: the 7 days ending today).
+    start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
+    length works; long ranges are fetched 366 days at a time.
     sport: only these sports, as upper-case sport names, e.g. ["RUNNING"] or
     ["CYCLING", "ROWING"] (default: all).
     """

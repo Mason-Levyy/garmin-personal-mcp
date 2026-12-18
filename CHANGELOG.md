@@ -20,6 +20,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `garmin_get_hrv_summaries` accepts ranges of any length. Garmin rejects more
+  than 367 days in one request with HTTP 400 (the reference documents no
+  limit), so longer ranges are now fetched 366 days at a time and their
+  nights merged into one `hrvSummaries` list. Ranges up to a year return
+  exactly what they did before. The descriptions of it and of
+  `garmin_get_vo2_max`, which was already split this way, now say so.
 - A response from Garmin that isn't JSON, such as an HTML maintenance page,
   is now reported as such by the tools, `auth` and `auth --check`, instead of
   as "Couldn't reach Garmin" with a hint to check the internet connection.

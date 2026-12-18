@@ -51,6 +51,7 @@ def get_spo2(
     return without(record, SPO2_SAMPLES)
 
 
+# No range limit: on 2026-12-18 Garmin accepted ten years in one request.
 def get_wellness_activities(
     client, start: datetime.date, end: datetime.date
 ) -> list | None:
