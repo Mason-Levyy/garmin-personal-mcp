@@ -310,6 +310,7 @@ today. Tools that return a list wrap it as `{"results": [...]}`.
 | `garmin_get_activity` | One activity in full, with splits |
 | `garmin_get_activity_workouts` | The structured workout followed during an activity |
 | `garmin_get_activity_laps` | Every lap of an activity, read from its FIT file: time, distance, pace, heart rate, cadence, step length, power |
+| `garmin_analyze_activity` | Time in HR and power zones per lap, best efforts (5 s to 60 min, 400 m to marathon), aerobic decoupling, and an optional time series, from the FIT file |
 | `garmin_download_activity` | Save an activity's original file (ZIP with the .fit) on the server's machine |
 | `garmin_get_profile` | Units, formats, time zone, and training-day preferences |
 | `garmin_get_heart_rate_zones` | Zone floors per sport and the HRs they're based on |

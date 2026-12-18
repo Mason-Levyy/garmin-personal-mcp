@@ -86,9 +86,19 @@ def test_leaves_out_fields_holding_the_invalid_value():
     assert 120 not in lap
 
 
-def test_leaves_out_arrays():
+def test_reads_arrays_as_tuples_with_invalid_entries_as_none():
+    layout = ((254, UINT16), (100, (6, 0x84, "HHH")))
+    data = fit_file(
+        definition(0, LAP, layout), b"\x00" + struct.pack("<HHHH", 3, 7, 0xFFFF, 8)
+    )
+    assert laps(data) == [{254: 3, 100: (7, None, 8)}]
+
+
+def test_leaves_out_arrays_with_no_valid_entry():
     layout = ((254, UINT16), (100, (4, 0x84, "HH")))
-    data = fit_file(definition(0, LAP, layout), b"\x00" + struct.pack("<HHH", 3, 7, 8))
+    data = fit_file(
+        definition(0, LAP, layout), b"\x00" + struct.pack("<HHH", 3, 0xFFFF, 0xFFFF)
+    )
     assert laps(data) == [{254: 3}]
 
 
