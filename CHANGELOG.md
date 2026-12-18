@@ -17,6 +17,10 @@ All notable changes to this project are documented here. The format follows
   original FIT file in memory, with a small FIT decoder that needs no new
   dependency, and saves nothing on disk. `garmin_get_activity` now points to
   it for per-lap values.
+- Server instructions, which MCP clients show the model before the tool
+  list: which tool to pick for one day, one night, a trend, or a workout,
+  how dates and empty results work, and to check the user's measurement
+  system before converting units.
 
 ### Fixed
 
@@ -29,8 +33,17 @@ All notable changes to this project are documented here. The format follows
 - A response from Garmin that isn't JSON, such as an HTML maintenance page,
   is now reported as such by the tools, `auth` and `auth --check`, instead of
   as "Couldn't reach Garmin" with a hint to check the internet connection.
+
 ### Changed
 
+- Tool descriptions now name the sibling tool to use instead where two
+  overlap: day overview, daily summary, and daily summaries; one night and
+  trends of sleep and HRV; heart rate, steps, stress, and hydration; weight
+  and weight goals; activity workouts and laps; and the two menstrual cycle
+  tools. `garmin_get_sleep` now says that fields the device doesn't record
+  are null or missing, and that a night with no sleep comes back with every
+  field null. Parameters, defaults, and return shapes are unchanged, but
+  models read these descriptions, so they may pick tools differently.
 - `--host`, `--port` and `--allowed-host` without `--http`, and `--http` or
   those flags with `auth`, now log a warning on stderr saying they are
   ignored. Before, they were ignored silently. The server still starts as

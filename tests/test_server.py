@@ -1,6 +1,7 @@
 import asyncio
 import datetime
 import json
+import re
 import sys
 
 import pytest
@@ -53,6 +54,12 @@ def test_tools_are_read_only_except_the_local_download():
 
 def test_every_tool_is_described():
     assert all(tool.description and tool.title for tool in tools())
+
+
+def test_tools_named_in_instructions_and_descriptions_exist():
+    texts = [server.INSTRUCTIONS, *(tool.description for tool in tools())]
+    named = {name for text in texts for name in re.findall(r"garmin_\w+", text)}
+    assert named <= {tool.name for tool in tools()}
 
 
 def test_no_data_is_explained(client):

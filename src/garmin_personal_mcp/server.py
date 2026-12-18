@@ -26,9 +26,35 @@ from . import (
     womens_health,
 )
 
+INSTRUCTIONS = """\
+Read-only access to the user's own Garmin Connect data through Garmin's \
+official Personal API. Only garmin_download_activity writes anything: a file \
+on the machine running this server.
+
+Choosing a tool:
+- One date at a glance (totals, sleep, HRV, Body Battery, stress, \
+activities): garmin_get_day. Every all-day total for one date: \
+garmin_get_daily_summary. The same totals per day across a range: \
+garmin_get_daily_summaries, which is large, so for a trend in one metric use \
+garmin_get_steps, garmin_get_stress, garmin_get_hydration, or \
+garmin_get_body_battery.
+- Sleep and HRV: garmin_get_sleep and garmin_get_hrv for one night in full, \
+garmin_get_sleep_summaries and garmin_get_hrv_summaries for trends.
+- Workouts: garmin_search_activities finds them and gives each activityId. \
+Then garmin_get_activity has the detail and split summaries, \
+garmin_get_activity_laps every lap, and garmin_get_activity_workouts the \
+structured workout followed. garmin_get_wellness_activities holds sessions \
+the device records outside regular workouts.
+
+Dates are YYYY-MM-DD. Sleep and HRV belong to the morning the user woke up. \
+Range tools default to the 7 days ending today. {"no_data": ...} means Garmin \
+has nothing for that request, and lists come back as {"results": [...]}. \
+Check measurementSystem in garmin_get_profile before converting units."""
+
 mcp = MCPServer(
     "garmin",
     title="Garmin Personal MCP",
+    instructions=INSTRUCTIONS,
     version=__version__,
     website_url="https://github.com/Mason-Levyy/garmin-personal-mcp",
 )
@@ -128,7 +154,8 @@ async def garmin_get_day(date: str | None = None) -> dict:
     resting HR, stress, body battery), last night's sleep, HRV, body battery,
     stress, and the day's activities. A section Garmin has no data for comes
     back as null or [], or as {"error": ...} when Garmin rejects that
-    section's request; the other sections still load.
+    section's request; the other sections still load. For one metric, or
+    for a range of dates, use that metric's own tool.
 
     date: YYYY-MM-DD (default: today).
     """
@@ -140,7 +167,9 @@ async def garmin_get_day(date: str | None = None) -> dict:
 async def garmin_get_daily_summary(date: str | None = None) -> dict:
     """Every all-day wellness total for one date: steps, distance, floors,
     total/active/BMR calories, intensity minutes, heart rate, stress, body
-    battery, SpO2, respiration, and time active/sedentary/asleep.
+    battery, SpO2, respiration, and time active/sedentary/asleep. For the
+    same totals across a range use garmin_get_daily_summaries; garmin_get_day
+    adds last night's sleep, HRV, and the day's activities.
 
     date: YYYY-MM-DD (default: today).
     """
@@ -167,7 +196,8 @@ async def garmin_get_daily_summaries(
 
 @mcp.tool(title="Get steps", annotations=READS_GARMIN)
 async def garmin_get_steps(start: str | None = None, end: str | None = None) -> dict:
-    """Daily total steps, distance (meters), and step goal.
+    """Daily total steps, distance (meters), and step goal. Much smaller than
+    garmin_get_daily_summaries for a steps trend.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
     length works; long ranges are fetched 28 days at a time.
@@ -179,7 +209,8 @@ async def garmin_get_steps(start: str | None = None, end: str | None = None) -> 
 @mcp.tool(title="Get stress", annotations=READS_GARMIN)
 async def garmin_get_stress(start: str | None = None, end: str | None = None) -> dict:
     """Daily overall stress level (0-100) and seconds spent in high, medium,
-    low, and rest stress.
+    low, and rest stress. Much smaller than garmin_get_daily_summaries for a
+    stress trend.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
     length works; long ranges are fetched 28 days at a time.
@@ -193,7 +224,8 @@ async def garmin_get_hydration(
     start: str | None = None, end: str | None = None
 ) -> dict:
     """Daily water intake, goal, estimated sweat loss, and intake logged during
-    activities, all in mL.
+    activities, all in mL. Much smaller than garmin_get_daily_summaries for
+    a hydration trend.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
     length works; long ranges are fetched 31 days at a time.
@@ -226,7 +258,8 @@ async def garmin_get_heart_rate(
     date: str | None = None, include_samples: bool = False
 ) -> dict:
     """Resting, minimum, and maximum heart rate for a day, the 7-day resting
-    average, and any abnormal high/low heart rate alerts.
+    average, and any abnormal high/low heart rate alerts. Heart rate during a
+    workout is in garmin_get_activity, and overnight HRV in garmin_get_hrv.
 
     date: YYYY-MM-DD (default: today).
     include_samples: also return the all-day readings (large).
@@ -272,6 +305,9 @@ async def garmin_get_sleep(date: str | None = None) -> dict:
     """The full sleep record for the night ending on date: sleep score and its
     components, deep/light/REM/awake seconds, start and end times, overnight
     heart rate, SpO2, respiration, sleep stress, naps, and Garmin's feedback.
+    Fields the device doesn't record are null or missing, and a night with
+    no sleep recorded comes back with every field null, id included. For
+    trends across nights, use garmin_get_sleep_summaries.
 
     date: YYYY-MM-DD, the morning you woke up (default: today, i.e. last night).
     """
@@ -297,7 +333,7 @@ async def garmin_get_sleep_summaries(
 async def garmin_get_hrv(date: str | None = None) -> dict:
     """One night of heart-rate variability: the summary (last-night average,
     5-minute high, weekly average, baseline band, status) plus every reading
-    taken during sleep.
+    taken during sleep. For trends across nights, use garmin_get_hrv_summaries.
 
     date: YYYY-MM-DD, the morning you woke up (default: today).
     """
@@ -310,7 +346,8 @@ async def garmin_get_hrv_summaries(
     start: str | None = None, end: str | None = None
 ) -> dict:
     """Nightly HRV summaries across a date range: last-night average, weekly
-    average, baseline band, status, and Garmin's feedback.
+    average, baseline band, status, and Garmin's feedback. Use it for HRV
+    trends; garmin_get_hrv adds one night's individual readings.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today). Any
     length works; long ranges are fetched 366 days at a time.
@@ -343,6 +380,7 @@ async def garmin_get_weight_goals(
     start: str | None = None, end: str | None = None
 ) -> dict:
     """Weight goals in effect during a date range and their target ranges.
+    The weigh-ins themselves are in garmin_get_weight.
 
     start, end: YYYY-MM-DD inclusive (default: the 7 days ending today).
     """
@@ -506,7 +544,9 @@ async def garmin_get_activity(activity_id: int) -> dict:
 @mcp.tool(title="Get activity workouts", annotations=READS_GARMIN)
 async def garmin_get_activity_workouts(activity_id: int) -> dict:
     """The structured workout(s) followed during an activity, step by step
-    with targets.
+    with targets. Only an activity recorded while following a structured
+    workout has one. For what was done in each step, use
+    garmin_get_activity_laps.
 
     activity_id: activityId from garmin_search_activities or garmin_get_day.
     """
@@ -639,7 +679,8 @@ async def garmin_get_fitness_age(
 async def garmin_get_menstrual_cycle(date: str | None = None) -> dict:
     """Menstrual cycle summary as of a date: current phase, day in cycle, days
     until the next phase, period length, fertile window, predicted ovulation
-    and cycle length, and pregnancy details when tracking a pregnancy.
+    and cycle length, and pregnancy details when tracking a pregnancy. For
+    one day's logged symptoms and entries, use garmin_get_menstrual_day.
 
     date: YYYY-MM-DD (default: today).
     """
@@ -656,7 +697,8 @@ async def garmin_get_menstrual_day(
     include_analysis: bool = False,
 ) -> dict:
     """One day in detail: logged symptoms, flow, mood, and other entries, that
-    day's cycle summary, and weekly weight goal ranges during pregnancy.
+    day's cycle summary, and weekly weight goal ranges during pregnancy. For
+    the cycle summary alone, use garmin_get_menstrual_cycle.
 
     date: YYYY-MM-DD (default: today).
     today: the reference date for predictions (default: today).
