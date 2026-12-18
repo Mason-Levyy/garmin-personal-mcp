@@ -209,6 +209,17 @@ def test_hrv_summaries_with_no_nights_in_any_window_are_no_data():
     assert hrv.get_hrv_summaries(client, D(2024, 1, 1), D(2026, 1, 1)) is None
 
 
+def test_sleep_for_a_night_without_sleep_is_no_data():
+    client = FakeClient({"dailySleep": load_fixture("sleep_no_data.json")})
+    assert sleep.get_sleep(client, DAY) is None
+
+
+def test_sleep_with_any_recorded_value_is_returned():
+    record = {**load_fixture("sleep_no_data.json"), "napTimeSeconds": 1200}
+    client = FakeClient({"dailySleep": record})
+    assert sleep.get_sleep(client, DAY) == record
+
+
 def test_sleep_summaries_split_at_31_days():
     client = FakeClient({"dailySleepSummaries": []})
     sleep.get_sleep_summaries(client, D(2026, 1, 1), D(2026, 2, 1))

@@ -41,9 +41,15 @@ All notable changes to this project are documented here. The format follows
   trends of sleep and HRV; heart rate, steps, stress, and hydration; weight
   and weight goals; activity workouts and laps; and the two menstrual cycle
   tools. `garmin_get_sleep` now says that fields the device doesn't record
-  are null or missing, and that a night with no sleep comes back with every
-  field null. Parameters, defaults, and return shapes are unchanged, but
-  models read these descriptions, so they may pick tools differently.
+  are null or missing. These tools' parameters and defaults are unchanged,
+  but models read the descriptions, so they may pick tools differently.
+- `garmin_get_sleep` for a night with no sleep recorded now returns
+  `{"no_data": ...}`, like every other tool with nothing to report, and the
+  `sleep` section of `garmin_get_day` is `null`. Before, Garmin's record of
+  about 20 null or false fields came back as is. Nights with any recorded
+  value are unchanged. **Migration:** if a script or prompt checks for a
+  sleep record whose `id` is null, check for `no_data` (or a null `sleep`
+  section in `garmin_get_day`) instead.
 - `--host`, `--port` and `--allowed-host` without `--http`, and `--http` or
   those flags with `auth`, now log a warning on stderr saying they are
   ignored. Before, they were ignored silently. The server still starts as

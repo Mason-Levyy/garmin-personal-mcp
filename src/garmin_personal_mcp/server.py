@@ -306,8 +306,8 @@ async def garmin_get_sleep(date: str | None = None) -> dict:
     components, deep/light/REM/awake seconds, start and end times, overnight
     heart rate, SpO2, respiration, sleep stress, naps, and Garmin's feedback.
     Fields the device doesn't record are null or missing, and a night with
-    no sleep recorded comes back with every field null, id included. For
-    trends across nights, use garmin_get_sleep_summaries.
+    no sleep recorded returns no_data. For trends across nights, use
+    garmin_get_sleep_summaries.
 
     date: YYYY-MM-DD, the morning you woke up (default: today, i.e. last night).
     """
