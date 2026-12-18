@@ -606,6 +606,7 @@ async def garmin_analyze_activity(
     sport: str | None = None,
     include_series: bool = False,
     series_interval_s: int = 30,
+    decoupling_skip_s: int = 600,
 ) -> dict:
     """Second-by-second analysis of one activity, read from its original FIT
     file in memory (nothing saved on disk, no GPS positions returned). For
@@ -617,23 +618,32 @@ async def garmin_analyze_activity(
       more than 10 s between recorded samples counts as a pause and is
       skipped, so no effort or window spans a stop.
     - lap_zones: per lap (lap matches garmin_get_activity_laps, with its
-      intensity when set), hr_zones and power_zones as the watch recorded
-      them: zone (0 is time below the lowest zone), high_bpm or high_watts
+      intensity when set), with zones_from saying where they come from.
+      "watch": hr_zones and power_zones as the watch recorded them, each
+      with zone (0 is time below the lowest zone), high_bpm or high_watts
       (the zone's upper boundary from the watch's settings), and time_s.
-      Empty when the file has no per-lap zone messages (often the case for
-      files from other apps).
+      "samples": for a lap the watch wrote no zones for (often files from
+      other apps), hr_zones counted from the heart rate samples against the
+      account's zones from garmin_get_heart_rate_zones (the lap's sport,
+      else DEFAULT), each with zone (0 is below zone 1), low_bpm (the zone's
+      floor) and time_s. If those zones can't be read, lap_zones_error says
+      why.
     - best_efforts: power (avg_power, watts), pace (avg_speed_mps,
       avg_pace_s_per_km) and heart_rate (avg_hr, bpm), each the best average
       over 5 s, 60 s, 300 s, 1200 s and 3600 s, with the window's start_time
-      (UTC). Durations longer than the activity, and channels the device
-      didn't record, are left out.
+      (UTC); and distances, the fastest time_s and avg_pace_s_per_km over
+      400, 1000, 1609.344 (a mile), 5000, 10000, 21097.5 and 42195 m. All
+      run on timer time. Durations and distances longer than the activity,
+      and channels the device didn't record, are left out.
     - aerobic_decoupling: how much output per heartbeat fell from the first
-      half to the second (Pa:HR or Pw:HR). metric is power:hr when the file
-      has power, else speed:hr; decoupling_pct is positive when heart rate
+      half to the second (Pa:HR or Pw:HR), after skipping the first
+      decoupling_skip_s seconds as a warmup. metric is power:hr when the
+      file has power, else speed:hr; skipped_s is the warmup left out;
+      decoupling_pct is positive when heart rate
       drifted up for the same output (under about 5% is usually read as
       aerobically steady), with each half's averages. It needs 20 min of
-      samples with heart rate, and is only meaningful over a steady effort:
-      intervals, a warmup or hills distort it. Otherwise it is
+      samples with heart rate after the warmup, and is only meaningful over
+      a steady effort: intervals or hills distort it. Otherwise it is
       {"not_computed": reason}.
     - series (only with include_series): one row per series_interval_s
       seconds of timer time with timer_s, time (UTC), distance_m (at the end
@@ -648,9 +658,15 @@ async def garmin_analyze_activity(
     whole event). Same values as garmin_get_activity_laps (default: all).
     include_series: add the downsampled time series (default false).
     series_interval_s: seconds per series row (default 30, at least 1).
+    decoupling_skip_s: timer seconds at the start left out of decoupling as a
+    warmup (default 600; 0 keeps everything).
     """
     if series_interval_s < 1:
         raise UserInputError("series_interval_s must be at least 1 second.")
+    if decoupling_skip_s < 0:
+        raise UserInputError(
+            "decoupling_skip_s can't be negative; pass 0 to skip nothing."
+        )
     try:
         return await fetch(
             lambda c: analysis.analyze_activity(
@@ -659,6 +675,7 @@ async def garmin_analyze_activity(
                 sport,
                 include_series=include_series,
                 series_interval_s=series_interval_s,
+                decoupling_skip_s=decoupling_skip_s,
             )
         )
     except laps.LapsError as exc:

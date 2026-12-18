@@ -20,19 +20,23 @@ def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
     return summary, output / heart_rate
 
 
-def aerobic_decoupling(timeline: Timeline) -> dict:
+def aerobic_decoupling(timeline: Timeline, skip_s: int = 0) -> dict:
     channel = output_channel(timeline)
     pairs = [
         (value, heart_rate)
         for value, heart_rate in zip(
-            timeline.channels[channel], timeline.channels["heart_rate"], strict=True
+            timeline.channels[channel][skip_s:],
+            timeline.channels["heart_rate"][skip_s:],
+            strict=True,
         )
         if value is not None and heart_rate
     ]
     if len(pairs) < MIN_STEADY_S:
         return {
-            "not_computed": f"Only {len(pairs)} s have both {channel} and heart "
-            f"rate; decoupling needs at least {MIN_STEADY_S} s of steady effort."
+            "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "
+            f"both {channel} and heart rate; decoupling needs at least "
+            f"{MIN_STEADY_S} s of steady effort. A smaller decoupling_skip_s "
+            "keeps more of a short activity."
         }
     middle = len(pairs) // 2
     first, first_ratio = half(channel, pairs[:middle])
@@ -42,6 +46,7 @@ def aerobic_decoupling(timeline: Timeline) -> dict:
     return {
         "metric": f"{channel}:hr",
         "decoupling_pct": round((first_ratio - second_ratio) / first_ratio * 100, 1),
+        "skipped_s": skip_s,
         "duration_s": len(pairs),
         "first_half": first,
         "second_half": second,

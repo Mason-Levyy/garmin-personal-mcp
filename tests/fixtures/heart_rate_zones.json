@@ -1,0 +1,26 @@
+[
+  {
+    "trainingMethod": "HR_MAX",
+    "restingHeartRateUsed": 50,
+    "zone1Floor": 100,
+    "zone2Floor": 120,
+    "zone3Floor": 140,
+    "zone4Floor": 160,
+    "zone5Floor": 180,
+    "maxHeartRateUsed": 200,
+    "restingHrAutoUpdateUsed": false,
+    "sport": "DEFAULT"
+  },
+  {
+    "trainingMethod": "HR_MAX",
+    "restingHeartRateUsed": 50,
+    "zone1Floor": 110,
+    "zone2Floor": 130,
+    "zone3Floor": 150,
+    "zone4Floor": 165,
+    "zone5Floor": 185,
+    "maxHeartRateUsed": 200,
+    "restingHrAutoUpdateUsed": false,
+    "sport": "RUNNING"
+  }
+]

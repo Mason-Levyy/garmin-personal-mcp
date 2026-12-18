@@ -348,3 +348,10 @@ def test_analyze_rejects_a_series_interval_below_one_second(garmin):
     with pytest.raises(ToolError, match="at least 1 second"):
         asyncio.run(server.mcp.call_tool(ANALYZE_TOOL, arguments))
     assert garmin.calls == []
+
+
+def test_analyze_rejects_a_negative_decoupling_skip(garmin):
+    arguments = {"activity_id": 123, "decoupling_skip_s": -1}
+    with pytest.raises(ToolError, match="can't be negative"):
+        asyncio.run(server.mcp.call_tool(ANALYZE_TOOL, arguments))
+    assert garmin.calls == []

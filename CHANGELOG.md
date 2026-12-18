@@ -11,10 +11,12 @@ All notable changes to this project are documented here. The format follows
 - `garmin_analyze_activity`: second-by-second analysis of an activity from
   its original FIT file, read in memory with the existing decoder: time in
   heart rate and power zones for each lap (from the watch's own zone
-  messages), best average power, pace and heart rate over 5 s, 1, 5, 20 and
-  60 min, aerobic decoupling (Pa:HR or Pw:HR) for efforts of 20 min or
-  more, and an optional downsampled time series (`include_series`,
-  `series_interval_s`). An optional `sport` keeps one leg of a multisport
+  messages, or counted from heart rate samples against the account's zones
+  when the file has none), best average power, pace and heart rate over
+  5 s, 1, 5, 20 and 60 min, fastest times over 400 m to the marathon,
+  aerobic decoupling (Pa:HR or Pw:HR) for efforts of 20 min or more after a
+  skipped warmup (`decoupling_skip_s`, 10 min by default), and an optional
+  downsampled time series (`include_series`, `series_interval_s`). An optional `sport` keeps one leg of a multisport
   activity, as in `garmin_get_activity_laps`. No GPS positions are returned
   and nothing is saved on disk.
 
