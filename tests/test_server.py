@@ -5,7 +5,7 @@ import re
 import sys
 
 import pytest
-from conftest import FakeClient
+from conftest import FakeClient, load_fixture
 
 from garmin_personal_mcp import activities, garmin_client, server
 
@@ -65,6 +65,12 @@ def test_tools_named_in_instructions_and_descriptions_exist():
 def test_no_data_is_explained(client):
     result = asyncio.run(server.garmin_get_hrv("2026-10-20"))
     assert result == server.NO_DATA
+
+
+def test_a_night_without_sleep_is_explained(monkeypatch):
+    fake = FakeClient({"dailySleep": load_fixture("sleep_no_data.json")})
+    monkeypatch.setattr(garmin_client, "call", lambda op: op(fake))
+    assert asyncio.run(server.garmin_get_sleep("2001-01-01")) == server.NO_DATA
 
 
 def test_tool_returns_garmin_data(client):

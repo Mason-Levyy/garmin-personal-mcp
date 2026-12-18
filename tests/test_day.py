@@ -1,7 +1,7 @@
 import datetime
 
 import pytest
-from conftest import FakeClient, http_error
+from conftest import FakeClient, http_error, load_fixture
 from garmin_personal_api import HttpError
 
 from garmin_personal_mcp import day
@@ -29,3 +29,8 @@ def test_expired_token_propagates_so_the_call_can_retry():
     client = FakeClient({"sleep-service": http_error(401)})
     with pytest.raises(HttpError):
         day.get_day(client, DAY)
+
+
+def test_a_night_without_sleep_leaves_the_sleep_section_null():
+    client = FakeClient({"dailySleep": load_fixture("sleep_no_data.json")})
+    assert day.get_day(client, DAY)["sleep"] is None
