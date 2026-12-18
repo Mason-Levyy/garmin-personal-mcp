@@ -249,6 +249,22 @@ it has no authentication. To reach it from another machine, keep the port on
 
 Without `--allowed-host`, requests to any other hostname are rejected.
 
+### Installing the image from the MCP Registry
+
+The Registry also lists the image, for clients that install servers from it.
+Those clients typically start it over stdio with `docker run -i --rm` and no
+volumes, so two things don't survive the session:
+
+- **Downloaded activities.** `garmin_download_activity` saves the file inside
+  the container and reports that path. The file is deleted when the client
+  closes the container, and you can't open the path from your machine. To
+  keep downloads, use the Compose setup above, install from PyPI with `uvx`,
+  or, if your client lets you edit the command, mount a folder with
+  `-v "$HOME/Downloads/garmin:/home/garmin/Downloads/garmin"` (on Linux, the
+  folder needs to be writable by uid 1000).
+- **The bearer-token cache.** Each start exchanges your key for a new token.
+  That's one extra request and nothing to fix.
+
 ### Build from source
 
 Clone the repository and use [compose.yaml](compose.yaml) in its root, which

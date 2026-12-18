@@ -19,6 +19,7 @@ def test_server_reports_the_package_version():
             info = client.server_info
             assert info.name == "garmin"
             assert info.version == __version__
+            assert client.instructions == server.INSTRUCTIONS
 
     asyncio.run(exercise())
 

@@ -165,6 +165,50 @@ def test_vo2_max_splits_at_366_days():
     ]
 
 
+def test_hrv_summaries_split_at_366_days():
+    client = FakeClient({"hrv/daily": None})
+    hrv.get_hrv_summaries(client, D(2025, 1, 1), D(2026, 1, 1))
+    assert [path for path, _ in client.calls] == [
+        "/hrv-service/hrv/daily/2025-01-01/2026-01-01",
+    ]
+    client.calls.clear()
+    hrv.get_hrv_summaries(client, D(2025, 1, 1), D(2026, 1, 2))
+    assert [path for path, _ in client.calls] == [
+        "/hrv-service/hrv/daily/2025-01-01/2026-01-01",
+        "/hrv-service/hrv/daily/2026-01-02/2026-01-02",
+    ]
+
+
+def test_hrv_summaries_merge_the_nights_of_every_window():
+    pages = {
+        "2025-01-01": {
+            "hrvSummaries": [{"calendarDate": "2025-01-01"}],
+            "userProfilePk": 1,
+        },
+        "2026-01-02": None,
+        "2027-01-03": {
+            "hrvSummaries": [{"calendarDate": "2027-01-03"}],
+            "userProfilePk": 1,
+        },
+    }
+    client = FakeClient({"hrv/daily": lambda path, _: pages[path.split("/")[-2]]})
+
+    summaries = hrv.get_hrv_summaries(client, D(2025, 1, 1), D(2027, 1, 3))
+
+    assert summaries == {
+        "hrvSummaries": [
+            {"calendarDate": "2025-01-01"},
+            {"calendarDate": "2027-01-03"},
+        ],
+        "userProfilePk": 1,
+    }
+
+
+def test_hrv_summaries_with_no_nights_in_any_window_are_no_data():
+    client = FakeClient({"hrv/daily": None})
+    assert hrv.get_hrv_summaries(client, D(2024, 1, 1), D(2026, 1, 1)) is None
+
+
 def test_sleep_summaries_split_at_31_days():
     client = FakeClient({"dailySleepSummaries": []})
     sleep.get_sleep_summaries(client, D(2026, 1, 1), D(2026, 2, 1))
