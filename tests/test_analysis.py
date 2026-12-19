@@ -177,7 +177,7 @@ def test_analysis_gives_zones_per_lap_from_the_watch(client):
 
     result = analysis.analyze_activity(client, 123)
 
-    (lap,) = result["lap_zones"]
+    lap = result["lap_zones"][1]
     assert lap["lap"] == 2
     assert lap["zones_from"] == "watch"
     assert lap["intensity"] == "active"
@@ -241,11 +241,41 @@ def test_fastest_distances_use_timer_time_and_skip_longer_ones():
     }
 
 
-def test_fastest_distances_skip_pauses():
+def test_fastest_distances_leave_out_distance_gained_across_a_pause():
     samples = [record(t, distance=t * 10000) for t in range(4)]
     samples += [record(t, distance=30000 + (t - 599) * 10000) for t in range(600, 604)]
     (fastest,) = efforts.fastest_distances(seconds_of(samples))
-    assert fastest["time_s"] == 4
+    assert fastest["time_s"] == 5
+
+
+def test_a_manual_entry_with_one_long_gap_has_no_fastest_distances():
+    samples = [record(0, distance=0), record(1200, distance=300000)]
+    assert efforts.fastest_distances(seconds_of(samples)) == []
+
+
+def test_timeline_marks_where_each_stretch_after_a_pause_starts():
+    seconds = seconds_of([record(0), record(3), record(60), record(61), record(200)])
+    assert seconds.resumed_at == [4, 6]
+
+
+def test_fastest_distances_drop_records_that_go_backwards():
+    samples = [record(t, distance=t * 1000) for t in range(120)]
+    samples[50] = record(50, distance=0)
+    fastest = efforts.fastest_distances(seconds_of(samples))
+    assert fastest[0]["time_s"] == 40
+
+
+def test_lap_swims_have_no_fastest_distances(client):
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, speed=1000, distance=t * 100) for t in range(600)],
+            [lap_values({25: 5, 39: 17})],
+        ),
+    )
+    best = analysis.analyze_activity(client, 123)["best_efforts"]
+    assert "distances" not in best
+    assert "pace" in best
 
 
 def test_best_efforts_include_distances():
@@ -293,9 +323,59 @@ def test_laps_without_watch_zones_get_zones_from_samples(client):
     first, second = analysis.analyze_activity(client, 123)["lap_zones"]
 
     assert first["zones_from"] == "samples"
+    assert first["boundaries_from"] == "account"
     assert [zone["time_s"] for zone in first["hr_zones"]] == [10, 0, 0, 20, 10, 0]
     assert first["hr_zones"][1] == {"zone": 1, "low_bpm": 110, "time_s": 0}
     assert sum(zone["time_s"] for zone in second["hr_zones"]) == 20
+
+
+def test_laps_without_watch_zones_use_another_laps_watch_zones(client):
+    client.routes["heartRateZones"] = load_fixture("heart_rate_zones.json")
+    heart_rates = [130] * 20 + [150] * 20
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=hr) for t, hr in enumerate(heart_rates)],
+            [lap_values({2: START, 7: 20000}), lap_values({254: 1, 2: START + 20})],
+            [zone_message(0, (0, 0, 20000, 0, 0, 0))],
+        ),
+    )
+
+    first, second = analysis.analyze_activity(client, 123)["lap_zones"]
+
+    assert first["zones_from"] == "watch"
+    assert second["zones_from"] == "samples"
+    assert second["boundaries_from"] == "watch"
+    assert [zone.get("low_bpm") for zone in second["hr_zones"]] == [
+        None,
+        100,
+        120,
+        140,
+        160,
+        180,
+    ]
+    assert second["hr_zones"][3]["time_s"] == 20
+    assert not any("heartRateZones" in path for path, _ in client.calls)
+
+
+def test_watch_zones_of_another_sport_are_not_borrowed(client):
+    client.routes["heartRateZones"] = load_fixture("heart_rate_zones.json")
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=150) for t in range(40)],
+            [
+                lap_values({2: START, 7: 20000, 25: 2}),
+                lap_values({254: 1, 2: START + 20, 7: 20000}),
+            ],
+            [zone_message(0, (0, 0, 20000, 0, 0, 0))],
+        ),
+    )
+
+    _, run = analysis.analyze_activity(client, 123)["lap_zones"]
+
+    assert run["boundaries_from"] == "account"
+    assert run["hr_zones"][1]["low_bpm"] == 110
 
 
 def test_unreadable_account_zones_are_reported_not_raised(client):

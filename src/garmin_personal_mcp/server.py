@@ -623,18 +623,24 @@ async def garmin_analyze_activity(
       with zone (0 is time below the lowest zone), high_bpm or high_watts
       (the zone's upper boundary from the watch's settings), and time_s.
       "samples": for a lap the watch wrote no zones for (often files from
-      other apps), hr_zones counted from the heart rate samples against the
-      account's zones from garmin_get_heart_rate_zones (the lap's sport,
-      else DEFAULT), each with zone (0 is below zone 1), low_bpm (the zone's
-      floor) and time_s. If those zones can't be read, lap_zones_error says
+      other apps), hr_zones counted from the heart rate samples, each with
+      zone (0 is below zone 1), low_bpm (the zone's floor) and time_s.
+      boundaries_from says whose zones: "watch" uses the watch's zones from
+      another lap of the same sport in this file, "account" the account's
+      current zones from garmin_get_heart_rate_zones (the lap's sport, else
+      DEFAULT), which may differ from the ones set on the day of the
+      activity. If the account's zones can't be read, lap_zones_error says
       why.
     - best_efforts: power (avg_power, watts), pace (avg_speed_mps,
       avg_pace_s_per_km) and heart_rate (avg_hr, bpm), each the best average
       over 5 s, 60 s, 300 s, 1200 s and 3600 s, with the window's start_time
       (UTC); and distances, the fastest time_s and avg_pace_s_per_km over
       400, 1000, 1609.344 (a mile), 5000, 10000, 21097.5 and 42195 m. All
-      run on timer time. Durations and distances longer than the activity,
-      and channels the device didn't record, are left out.
+      run on timer time. Distances count only what was covered while the
+      timer ran, ignore samples where distance goes backwards, and are left
+      out for pool swims (sub_sport lap_swimming). Durations and distances
+      longer than the activity, and channels the device didn't record, are
+      left out.
     - aerobic_decoupling: how much output per heartbeat fell from the first
       half to the second (Pa:HR or Pw:HR), after skipping the first
       decoupling_skip_s seconds as a warmup. metric is power:hr when the

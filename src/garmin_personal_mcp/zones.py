@@ -1,12 +1,18 @@
+from collections.abc import Iterator
+
 from . import fit
 
 TIME_IN_ZONE_MESSAGE = 216
 LAP_MESSAGE = 19
 REFERENCE_MESSAGE = 0
 REFERENCE_INDEX = 1
+HR_TIMES = 2
+HR_HIGHS = 6
+POWER_TIMES = 5
+POWER_HIGHS = 9
 ZONE_KINDS = (
-    ("hr_zones", 2, 6, "high_bpm"),
-    ("power_zones", 5, 9, "high_watts"),
+    ("hr_zones", HR_TIMES, HR_HIGHS, "high_bpm"),
+    ("power_zones", POWER_TIMES, POWER_HIGHS, "high_watts"),
 )
 
 
@@ -30,16 +36,20 @@ def zone_rows(times, highs, high_key: str) -> list[dict]:
     return rows
 
 
-def lap_zones(data: bytes) -> dict[int, dict]:
-    """Zones by lap number. A time_in_zone message points at its lap by
-    message_index, which Garmin writes as the lap's 0-based position."""
-    by_lap = {}
+def lap_messages(data: bytes) -> Iterator[tuple[int, fit.FieldValues]]:
+    """A time_in_zone message points at its lap by message_index, which
+    Garmin writes as the lap's 0-based position."""
     for message in fit.messages(data, TIME_IN_ZONE_MESSAGE):
         if message.get(REFERENCE_MESSAGE) != LAP_MESSAGE:
             continue
         index = message.get(REFERENCE_INDEX)
-        if not isinstance(index, int):
-            continue
+        if isinstance(index, int):
+            yield index + 1, message
+
+
+def lap_zones(data: bytes) -> dict[int, dict]:
+    by_lap = {}
+    for lap, message in lap_messages(data):
         zones = {}
         for name, times_field, highs_field, high_key in ZONE_KINDS:
             if times_field in message:
@@ -47,5 +57,17 @@ def lap_zones(data: bytes) -> dict[int, dict]:
                     message[times_field], message.get(highs_field, ()), high_key
                 )
         if zones:
-            by_lap[index + 1] = zones
+            by_lap[lap] = zones
+    return by_lap
+
+
+def hr_floors(data: bytes) -> dict[int, list[int]]:
+    """Each zone's upper boundary is the next zone's floor. The last boundary
+    tops the highest zone, so it isn't a floor."""
+    by_lap = {}
+    for lap, message in lap_messages(data):
+        times = as_tuple(message.get(HR_TIMES, ()))
+        floors = list(as_tuple(message.get(HR_HIGHS, ()))[: len(times) - 1])
+        if floors and all(isinstance(floor, int) for floor in floors):
+            by_lap[lap] = floors
     return by_lap

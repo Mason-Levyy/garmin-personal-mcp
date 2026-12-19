@@ -35,20 +35,47 @@ def account_zone_sets(client) -> tuple[list | None, str | None]:
         return None, str(exc)
 
 
+def watch_floors_by_sport(data: bytes, rows: list[dict]) -> dict:
+    sport_of = {row["lap"]: row.get("sport") for row in rows}
+    by_sport = {}
+    for lap, floors in zones.hr_floors(data).items():
+        if lap in sport_of:
+            by_sport.setdefault(sport_of[lap], floors)
+    return by_sport
+
+
+def sample_floors(
+    row: dict, watch_floors: dict, zone_sets: list | None
+) -> tuple[str, list[int]] | None:
+    """The watch's zones are the ones set on the day of the activity, the
+    account's are today's, so another lap's watch zones come first."""
+    if row.get("sport") in watch_floors:
+        return "watch", watch_floors[row.get("sport")]
+    floors = sample_zones.floors_for(zone_sets, row.get("sport"))
+    if floors is None:
+        return None
+    return "account", floors
+
+
 def zones_from_samples(
-    zone_sets: list | None, rows: list[dict], seconds: timeline.Timeline
-) -> dict[int, dict]:
+    client, rows: list[dict], seconds: timeline.Timeline, watch_floors: dict
+) -> tuple[dict[int, dict], str | None]:
+    zone_sets, error = None, None
+    if any(row.get("sport") not in watch_floors for row in rows):
+        zone_sets, error = account_zone_sets(client)
     by_lap = {}
     for row in rows:
-        floors = sample_zones.floors_for(zone_sets, row.get("sport"))
+        found = sample_floors(row, watch_floors, zone_sets)
         window = lap_window(row)
-        if floors is None or window is None:
+        if found is None or window is None:
             continue
+        boundaries_from, floors = found
         by_lap[row["lap"]] = {
             "zones_from": "samples",
+            "boundaries_from": boundaries_from,
             "hr_zones": sample_zones.hr_zones(seconds, window, floors),
         }
-    return by_lap
+    return by_lap, error
 
 
 def zones_of(
@@ -61,8 +88,10 @@ def zones_of(
     missing = [row for row in rows if row["lap"] not in by_lap]
     error = None
     if missing:
-        zone_sets, error = account_zone_sets(client)
-        by_lap |= zones_from_samples(zone_sets, missing, seconds)
+        from_samples, error = zones_from_samples(
+            client, missing, seconds, watch_floors_by_sport(data, rows)
+        )
+        by_lap |= from_samples
     result = []
     for row in rows:
         if row["lap"] not in by_lap:
@@ -72,6 +101,10 @@ def zones_of(
             entry["intensity"] = row["intensity"]
         result.append({**entry, **by_lap[row["lap"]]})
     return result, error
+
+
+def lap_swimming(rows: list[dict]) -> bool:
+    return any(row.get("sub_sport") == "lap_swimming" for row in rows)
 
 
 def analyze_activity(
@@ -100,7 +133,9 @@ def analyze_activity(
             f"Couldn't read the account's heart rate zones, so laps without "
             f"the watch's own zones have none: {zones_error}"
         )
-    result["best_efforts"] = efforts.best_efforts(seconds)
+    result["best_efforts"] = efforts.best_efforts(
+        seconds, with_distances=not lap_swimming(rows)
+    )
     result["aerobic_decoupling"] = decoupling.aerobic_decoupling(
         seconds, decoupling_skip_s
     )

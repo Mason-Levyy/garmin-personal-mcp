@@ -20,9 +20,12 @@ CHANNELS = (
 class Timeline:
     """One entry per second of timer time: a gap between records longer than
     MAX_GAP_S is a pause and adds a single second, so efforts and series
-    don't span the time the watch was stopped."""
+    don't span the time the watch was stopped. resumed_at holds the index of
+    the first entry after each pause, because distance can still jump across
+    one (a manual entry goes from 0 to its total in a single record)."""
 
     timestamps: list[int] = field(default_factory=list)
+    resumed_at: list[int] = field(default_factory=list)
     channels: dict[str, list[float | None]] = field(
         default_factory=lambda: {name: [] for name, *_ in CHANNELS}
     )
@@ -57,15 +60,20 @@ def build(records: list[fit.FieldValues]) -> Timeline:
     timeline = Timeline()
     for index, record in enumerate(records):
         span = 1
+        paused = False
         if index + 1 < len(records):
             gap = records[index + 1][TIMESTAMP] - record[TIMESTAMP]
             if gap == 0:
                 continue
             if gap <= MAX_GAP_S:
                 span = gap
+            else:
+                paused = True
         values = channel_values(record)
         for second in range(span):
             timeline.timestamps.append(record[TIMESTAMP] + second)
             for name, series in timeline.channels.items():
                 series.append(values.get(name))
+        if paused:
+            timeline.resumed_at.append(len(timeline))
     return timeline

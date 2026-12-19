@@ -35,15 +35,34 @@ def fastest_cover(points: list[tuple[int, float]], target: float) -> tuple[int, 
     return best
 
 
+def moving_distances(timeline: Timeline) -> list[tuple[int, float]]:
+    """Distance covered on the timer, as (index, metres) that never decrease.
+    What a record gains across a pause doesn't count, and a record behind the
+    furthest one so far is dropped: pool swims can log distance going back."""
+    resumes = set(timeline.resumed_at)
+    points = []
+    covered = 0.0
+    furthest = None
+    paused = False
+    for index, distance in enumerate(timeline.channels["distance"]):
+        paused = paused or index in resumes
+        if distance is None:
+            continue
+        if furthest is not None and distance < furthest:
+            continue
+        if furthest is not None and not paused:
+            covered += distance - furthest
+        furthest = distance
+        paused = False
+        points.append((index, covered))
+    return points
+
+
 def fastest_distances(timeline: Timeline) -> list[dict]:
-    points = [
-        (index, distance)
-        for index, distance in enumerate(timeline.channels["distance"])
-        if distance is not None
-    ]
+    points = moving_distances(timeline)
     if not points:
         return []
-    covered = points[-1][1] - points[0][1]
+    covered = points[-1][1]
     found = []
     for target in DISTANCES_M:
         if target > covered:
@@ -72,7 +91,7 @@ def efforts_of(timeline: Timeline, channel: str) -> list[tuple[int, float, str]]
     return found
 
 
-def best_efforts(timeline: Timeline) -> dict:
+def best_efforts(timeline: Timeline, *, with_distances: bool = True) -> dict:
     result = {}
     power = [
         {"duration_s": duration, "avg_power": round(average), "start_time": start}
@@ -98,6 +117,8 @@ def best_efforts(timeline: Timeline) -> dict:
     ]
     if heart_rate:
         result["heart_rate"] = heart_rate
+    if not with_distances:
+        return result
     distances = fastest_distances(timeline)
     if distances:
         result["distances"] = distances
