@@ -1,11 +1,13 @@
 import pytest
 from conftest import http_error, load_fixture
 from fit_files import (
+    ENUM,
     FULL_RECORD_LAYOUT,
     LAP,
     LAP_LAYOUT,
     RECORD,
     TIME_IN_ZONE,
+    UINT32,
     definition,
     fit_file,
     lap_values,
@@ -574,3 +576,57 @@ def test_a_401_reading_account_zones_propagates_for_a_retry(client):
     with pytest.raises(Exception) as error:
         analysis.analyze_activity(client, 123)
     assert error.value.status_code == 401
+
+
+EVENT = 21
+EVENT_LAYOUT = ((253, UINT32), (0, ENUM), (1, ENUM))
+TIMER, START_EVENT, STOP_ALL = 0, 0, 4
+
+
+def timer_event(offset, event_type):
+    return {253: START + offset, 0: TIMER, 1: event_type}
+
+
+def test_timer_stops_are_none_without_timer_events():
+    assert timeline.timer_stops([{253: START, 0: 3, 1: 3}]) is None
+    assert timeline.timer_stops([timer_event(0, START_EVENT)]) == []
+
+
+def test_with_timer_events_only_a_stop_is_a_pause():
+    samples = [record(0, hr=100), record(15, hr=110), record(100, hr=120)]
+    stops = timeline.timer_stops(
+        [timer_event(0, START_EVENT), timer_event(20, STOP_ALL), timer_event(95, 0)]
+    )
+
+    seconds = timeline.build(timeline.records(fit_with(samples)), stops)
+
+    assert len(seconds) == 17
+    assert seconds.channels["heart_rate"][14] == 100
+    assert seconds.resumed_at == [16]
+
+
+def test_values_are_left_empty_past_a_minute_without_samples():
+    samples = [record(0, hr=100), record(90, hr=110)]
+    seconds = timeline.build(timeline.records(fit_with(samples)), [])
+    assert len(seconds) == 91
+    assert seconds.channels["heart_rate"][59] == 100
+    assert seconds.channels["heart_rate"][60] is None
+
+
+def test_analysis_reads_timer_events_from_the_file(client):
+    samples = [record(t * 15, hr=150) for t in range(5)]
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(1, RECORD, FULL_RECORD_LAYOUT),
+            definition(3, EVENT, EVENT_LAYOUT),
+            message(3, EVENT_LAYOUT, timer_event(0, START_EVENT)),
+            *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
+        ),
+    )
+    assert analysis.analyze_activity(client, 123)["timer_s"] == 61
+
+
+def test_decoupling_without_power_or_speed_names_neither():
+    result = decoupling.aerobic_decoupling(seconds_of([record(0, hr=150)]))
+    assert "power or speed" in result["not_computed"]

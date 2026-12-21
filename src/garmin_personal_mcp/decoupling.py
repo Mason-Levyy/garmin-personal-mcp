@@ -32,7 +32,7 @@ def select_channel(
     for channel, pairs in candidates:
         if any(value for value, _ in pairs):
             return channel, pairs
-    return candidates[0]
+    return "power or speed", []
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:

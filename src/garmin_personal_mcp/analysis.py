@@ -47,6 +47,7 @@ def analyze_activity(
                 laps.LAP_MESSAGE,
                 laps.SESSION_MESSAGE,
                 timeline.RECORD_MESSAGE,
+                timeline.EVENT_MESSAGE,
                 zones.TIME_IN_ZONE_MESSAGE,
             ),
         )
@@ -58,7 +59,8 @@ def analyze_activity(
             activity_id,
         )
         seconds = timeline.build(
-            timeline.records(by_type[timeline.RECORD_MESSAGE], windows)
+            timeline.records(by_type[timeline.RECORD_MESSAGE], windows),
+            timeline.timer_stops(by_type[timeline.EVENT_MESSAGE]),
         )
         boundaries, lap_zones, zones_error = zones.for_laps(
             client, by_type[zones.TIME_IN_ZONE_MESSAGE], rows, seconds

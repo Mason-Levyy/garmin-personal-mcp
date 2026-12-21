@@ -614,9 +614,11 @@ async def garmin_analyze_activity(
     pace, heart rate and power use garmin_get_activity_laps.
 
     Returns:
-    - timer_s: seconds analyzed. Time series run on timer time: a gap of
-      more than 10 s between recorded samples counts as a pause and is
-      skipped, so no effort or window spans a stop.
+    - timer_s: seconds analyzed. Time series run on timer time: a timer
+      stop in the file is a pause and is skipped, so no effort or window
+      spans a stop. Files without timer events count a gap of more than
+      10 s between samples as a pause. Values are carried across gaps of up
+      to 60 s between samples, and left empty past that.
     - zone_boundaries (omitted when there are no lap zones): shared zone
       boundaries for lap_zones so they aren't repeated on every lap.
       hr_source is "watch" (the watch's settings on the day of the activity,
