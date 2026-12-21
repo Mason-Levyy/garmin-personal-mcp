@@ -617,19 +617,24 @@ async def garmin_analyze_activity(
     - timer_s: seconds analyzed. Time series run on timer time: a gap of
       more than 10 s between recorded samples counts as a pause and is
       skipped, so no effort or window spans a stop.
+    - zone_boundaries (omitted when there are no lap zones): shared zone
+      boundaries for lap_zones so they aren't repeated on every lap.
+      hr_source is "watch" (the watch's settings on the day of the activity,
+      with hr_high_bpm giving each zone's upper boundary; index 0 is below
+      zone 1 and any extra slot past the last boundary is above max) or
+      "account" (today's zones from garmin_get_heart_rate_zones, which may
+      differ from the activity day's, with hr_low_bpm giving zone 1..5
+      floors). power_high_watts gives power zone upper boundaries when
+      present.
     - lap_zones: per lap (lap matches garmin_get_activity_laps, with its
-      intensity when set), with zones_from saying where they come from.
-      "watch": hr_zones and power_zones as the watch recorded them, each
-      with zone (0 is time below the lowest zone; a trailing entry without
-      high_bpm/high_watts is time above the highest boundary), high_bpm or
-      high_watts (the zone's upper boundary from the watch's settings), and
-      time_s.
-      "samples": for a lap the watch wrote no zones for (often files from
-      other apps), hr_zones counted from the heart rate samples against the
-      account's zones from garmin_get_heart_rate_zones (the lap's sport,
-      else DEFAULT), each with zone (0 is below zone 1), low_bpm (the zone's
-      floor) and time_s. If those zones can't be read, lap_zones_error says
-      why.
+      intensity when set), with compact lists of seconds per zone: hr_s
+      (index 0 is below zone 1, indices 1..5 are zones 1..5) and power_s
+      when recorded. Watch-recorded laps omit zones_from; laps without watch
+      zones are counted from HR samples (using another lap's watch zones of
+      the same sport first, else the account's current zones) and carry
+      zones_from="samples". A lap whose boundaries differ from
+      zone_boundaries includes its own boundaries inline. If account zones
+      can't be read, lap_zones_error says why.
     - best_efforts: power (avg_power, watts), pace (avg_speed_mps,
       avg_pace_s_per_km) and heart_rate (avg_hr, bpm), each the best average
       over 5 s, 60 s, 300 s, 1200 s and 3600 s, with the window's start_time
@@ -640,15 +645,16 @@ async def garmin_analyze_activity(
       and channels the device didn't record, are left out.
     - aerobic_decoupling: how much output per heartbeat fell from the first
       half to the second (Pa:HR or Pw:HR), after skipping the first
-      decoupling_skip_s seconds as a warmup. metric is power:hr when at
-      least 20 min of samples after the warmup have power and heart rate,
-      else speed:hr; skipped_s is the warmup left out;
-      decoupling_pct is positive when heart rate
-      drifted up for the same output (under about 5% is usually read as
-      aerobically steady), with each half's averages. It needs 20 min of
-      samples with heart rate after the warmup, and is only meaningful over
-      a steady effort: intervals or hills distort it. Otherwise it is
-      {"not_computed": reason}.
+      decoupling_skip_s seconds as a warmup. Runs default to speed:hr
+      (Pa:HR, falling back to power:hr only without speed) so wrist running
+      power doesn't replace pace; cycling and other sports use power:hr when
+      at least 20 min of post-warmup samples have power and heart rate, else
+      speed:hr. skipped_s is the warmup left out; decoupling_pct is positive
+      when heart rate drifted up for the same output (under about 5% is
+      usually read as aerobically steady), with each half's averages. Needs
+      20 min of samples with heart rate after the warmup, and is only
+      meaningful over a steady effort: intervals, hills, or noisy open-water
+      swim GPS speed distort it. Otherwise it is {"not_computed": reason}.
     - series (only with include_series): one row per series_interval_s
       seconds of timer time with timer_s, time (UTC), distance_m (at the end
       of the bucket), and averages of speed_mps, pace_s_per_km, hr, power,
@@ -659,7 +665,9 @@ async def garmin_analyze_activity(
     activity_id: activityId from garmin_search_activities or garmin_get_day.
     sport: analyze only the laps and samples of this sport, e.g. running, for
     one leg of a multisport activity (Garmin serves each leg the file of the
-    whole event). Same values as garmin_get_activity_laps (default: all).
+    whole event). Required for multisport files with multiple sports (if
+    omitted, the error lists the sports in the file). Same values as
+    garmin_get_activity_laps (default: all for single-sport files).
     include_series: add the downsampled time series (default false).
     series_interval_s: seconds per series row (default 30, at least 1).
     decoupling_skip_s: timer seconds at the start left out of decoupling as a

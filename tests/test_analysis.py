@@ -144,7 +144,11 @@ def test_decoupling_compares_speed_per_beat_across_halves():
     result = decoupling.aerobic_decoupling(seconds_of(steady(30, 147)))
     assert result["metric"] == "speed:hr"
     assert result["decoupling_pct"] == 4.8
-    assert result["first_half"] == {"avg_speed_mps": 3.0, "avg_hr": 140}
+    assert result["first_half"] == {
+        "avg_speed_mps": 3.0,
+        "avg_pace_s_per_km": 333.3,
+        "avg_hr": 140,
+    }
     assert result["second_half"]["avg_hr"] == 147
 
 
@@ -152,6 +156,23 @@ def test_decoupling_uses_power_when_the_file_has_it():
     result = decoupling.aerobic_decoupling(seconds_of(steady(30, 140, power=220)))
     assert result["metric"] == "power:hr"
     assert result["decoupling_pct"] == 0.0
+
+
+def test_decoupling_prefers_speed_for_runs_even_with_wrist_power(client):
+    samples = steady(35, 147, power=320)
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(samples, [lap_values({2: START, 7: 35 * 60 * 1000, 25: 1})]),
+    )
+    result = analysis.analyze_activity(client, 123, decoupling_skip_s=0)
+    assert result["aerobic_decoupling"]["metric"] == "speed:hr"
+    assert "power" in result["best_efforts"]
+
+
+def test_decoupling_uses_power_for_runs_without_speed():
+    samples = [record(t, hr=140, power=300) for t in range(1800)]
+    result = decoupling.aerobic_decoupling(seconds_of(samples), prefer_power=False)
+    assert result["metric"] == "power:hr"
 
 
 def test_decoupling_needs_twenty_minutes():
@@ -234,14 +255,43 @@ def test_analysis_gives_zones_per_lap_from_the_watch(client):
 
     result = analysis.analyze_activity(client, 123)
 
-    (lap,) = result["lap_zones"]
-    assert lap["lap"] == 2
-    assert lap["zones_from"] == "watch"
-    assert lap["intensity"] == "active"
-    assert "power_zones" not in lap
-    assert lap["hr_zones"][4] == {"zone": 4, "high_bpm": 180, "time_s": 250.5}
+    assert result["zone_boundaries"] == {
+        "hr_high_bpm": [100, 120, 140, 160, 180, 200],
+        "hr_source": "watch",
+    }
+    first, second = result["lap_zones"]
+    assert first == {
+        "lap": 1,
+        "intensity": "warmup",
+        "zones_from": "samples",
+        "hr_s": [0, 0, 0, 10, 0, 0],
+    }
+    assert second == {
+        "lap": 2,
+        "intensity": "active",
+        "hr_s": [0, 0, 0, 30, 250.5, 0],
+    }
     assert result["timer_s"] == 10
     assert "series" not in result
+
+
+def test_analysis_requires_sport_for_a_multisport_file(client):
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=140) for t in range(20)],
+            [
+                lap_values({2: START, 7: 10000, 25: 2}),
+                lap_values({254: 1, 2: START + 10, 7: 5000, 25: 3}),
+                lap_values({254: 2, 2: START + 15, 7: 10000, 25: 1}),
+            ],
+        ),
+    )
+
+    with pytest.raises(
+        laps.LapsError, match="cycling, running, transition.*sport='cycling'"
+    ):
+        analysis.analyze_activity(client, 123)
 
 
 def test_analysis_keeps_the_samples_of_the_requested_sport(client):
@@ -285,11 +335,16 @@ def test_watch_zones_merge_split_messages_and_mask_index_flags(client):
         fit_with([record(0, hr=140)], [lap_values()], [hr_only, power_only]),
     )
 
-    (lap,) = analysis.analyze_activity(client, 123)["lap_zones"]
+    result = analysis.analyze_activity(client, 123)
+    assert result["zone_boundaries"] == {
+        "hr_high_bpm": [100, 120, 140, 160, 180, 200],
+        "hr_source": "watch",
+        "power_high_watts": [0, 150, 220, 260, 300, 350, 400, 500],
+    }
+    (lap,) = result["lap_zones"]
     assert lap["lap"] == 1
-    assert "hr_zones" in lap
-    assert "power_zones" in lap
-    assert lap["power_zones"][2] == {"zone": 2, "high_watts": 220, "time_s": 15.0}
+    assert lap["hr_s"] == [0, 10, 20, 0, 0, 0]
+    assert lap["power_s"] == [0, 15, 15, 0, 0, 0, 0, 0]
 
 
 def test_analysis_of_a_sport_the_file_lacks_lists_its_sports(client):
@@ -403,12 +458,87 @@ def test_laps_without_watch_zones_get_zones_from_samples(client):
         ),
     )
 
-    first, second = analysis.analyze_activity(client, 123)["lap_zones"]
+    result = analysis.analyze_activity(client, 123)
+    first, second = result["lap_zones"]
 
+    assert result["zone_boundaries"] == {
+        "hr_low_bpm": [110, 130, 150, 165, 185],
+        "hr_source": "account",
+    }
     assert first["zones_from"] == "samples"
-    assert [zone["time_s"] for zone in first["hr_zones"]] == [10, 0, 0, 20, 10, 0]
-    assert first["hr_zones"][1] == {"zone": 1, "low_bpm": 110, "time_s": 0}
-    assert sum(zone["time_s"] for zone in second["hr_zones"]) == 20
+    assert first["hr_s"] == [10, 0, 0, 20, 10, 0]
+    assert sum(second["hr_s"]) == 20
+
+
+def test_laps_without_watch_zones_use_another_laps_watch_zones(client):
+    client.routes["heartRateZones"] = load_fixture("heart_rate_zones.json")
+    heart_rates = [130] * 20 + [150] * 20
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=hr) for t, hr in enumerate(heart_rates)],
+            [lap_values({2: START, 7: 20000}), lap_values({254: 1, 2: START + 20})],
+            [zone_message(0, (0, 0, 20000, 0, 0, 0))],
+        ),
+    )
+
+    result = analysis.analyze_activity(client, 123)
+    first, second = result["lap_zones"]
+
+    assert result["zone_boundaries"] == {
+        "hr_high_bpm": [100, 120, 140, 160, 180, 200],
+        "hr_source": "watch",
+    }
+    assert "zones_from" not in first
+    assert second["zones_from"] == "samples"
+    assert second["hr_s"] == [0, 0, 0, 20, 0, 0]
+    assert not any("heartRateZones" in path for path, _ in client.calls)
+
+
+def test_watch_zones_of_another_sport_are_not_borrowed(client):
+    client.routes["heartRateZones"] = load_fixture("heart_rate_zones.json")
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=150) for t in range(40)],
+            [
+                lap_values({2: START, 7: 20000, 25: 2}),
+                lap_values({254: 1, 2: START + 20, 7: 20000}),
+            ],
+            [zone_message(0, (0, 0, 20000, 0, 0, 0))],
+        ),
+    )
+
+    result = analysis.analyze_activity(client, 123, "running")
+    (run,) = result["lap_zones"]
+
+    assert result["zone_boundaries"] == {
+        "hr_low_bpm": [110, 130, 150, 165, 185],
+        "hr_source": "account",
+    }
+    assert run["zones_from"] == "samples"
+    assert run["hr_s"] == [0, 0, 0, 20, 0, 0]
+
+
+def test_laps_with_different_watch_boundaries_keep_theirs_inline(client):
+    lap_two_zones = {
+        **zone_message(1, (0, 0, 20000, 0, 0, 0)),
+        6: (95, 115, 135, 155, 175, 195),
+    }
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(0, hr=130)],
+            [lap_values({2: START}), lap_values({254: 1, 2: START + 20})],
+            [zone_message(0, (0, 0, 20000, 0, 0, 0)), lap_two_zones],
+        ),
+    )
+
+    result = analysis.analyze_activity(client, 123)
+    first, second = result["lap_zones"]
+
+    assert "hr_high_bpm" not in first
+    assert second["hr_high_bpm"] == [95, 115, 135, 155, 175, 195]
 
 
 def test_laps_without_hr_samples_skip_account_zones_and_zero_rows(client):

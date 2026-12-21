@@ -19,9 +19,9 @@ def floors_for(zone_sets: list | None, sport: str | None) -> list[int] | None:
     return by_sport.get(DEFAULT_SPORT)
 
 
-def hr_zones(
+def hr_seconds(
     timeline: Timeline, window: tuple[float, float], floors: list[int]
-) -> list[dict]:
+) -> list[int]:
     first = bisect.bisect_left(timeline.timestamps, window[0])
     last = bisect.bisect_left(timeline.timestamps, window[1])
     seconds = [0] * (len(floors) + 1)
@@ -30,11 +30,4 @@ def hr_zones(
             seconds[sum(1 for floor in floors if heart_rate >= floor)] += 1
     if not any(seconds):
         return []
-    rows = []
-    for zone, time in enumerate(seconds):
-        row: dict = {"zone": zone}
-        if zone:
-            row["low_bpm"] = floors[zone - 1]
-        row["time_s"] = time
-        rows.append(row)
-    return rows
+    return seconds
