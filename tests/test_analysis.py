@@ -20,9 +20,9 @@ from garmin_personal_mcp import (
     efforts,
     fit,
     laps,
-    sample_zones,
     series,
     timeline,
+    zones,
 )
 
 START = 1100000000
@@ -442,9 +442,9 @@ def test_decoupling_without_enough_time_after_the_warmup_says_how_to_fix_it():
 
 def test_zone_floors_follow_the_sport_then_default():
     zone_sets = load_fixture("heart_rate_zones.json")
-    assert sample_zones.floors_for(zone_sets, "running") == [110, 130, 150, 165, 185]
-    assert sample_zones.floors_for(zone_sets, "cycling") == [100, 120, 140, 160, 180]
-    assert sample_zones.floors_for(None, "running") is None
+    assert zones.floors_for(zone_sets, "running") == [110, 130, 150, 165, 185]
+    assert zones.floors_for(zone_sets, "cycling") == [100, 120, 140, 160, 180]
+    assert zones.floors_for(None, "running") is None
 
 
 def test_laps_without_watch_zones_get_zones_from_samples(client):

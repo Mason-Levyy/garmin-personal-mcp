@@ -1,3 +1,4 @@
+import datetime
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -5,6 +6,8 @@ from . import fit
 
 RECORD_MESSAGE = 20
 TIMESTAMP = 253
+DISTANCE_FIELD = 5
+DISTANCE_SCALE = 100
 MAX_GAP_S = 10
 
 CHANNELS = (
@@ -13,7 +16,7 @@ CHANNELS = (
     ("speed", (73, 6), 1000, 0),
     ("cadence", (4,), 1, 0),
     ("altitude", (78, 2), 5, 500),
-    ("distance", (5,), 100, 0),
+    ("distance", (DISTANCE_FIELD,), DISTANCE_SCALE, 0),
 )
 
 
@@ -37,6 +40,14 @@ class Timeline:
             return []
         bounds = [0, *self.resumed_at, len(self.timestamps)]
         return list(zip(bounds, bounds[1:], strict=False))
+
+
+def lap_window(row: dict) -> tuple[float, float] | None:
+    if "start_time" not in row or "elapsed_time_s" not in row:
+        return None
+    start = datetime.datetime.fromisoformat(row["start_time"]) - fit.EPOCH
+    seconds = start.total_seconds()
+    return seconds, seconds + row["elapsed_time_s"]
 
 
 def records(
@@ -68,17 +79,13 @@ def channel_values(record: fit.FieldValues) -> dict[str, float]:
 
 
 def _distance_step(
-    values: dict[str, float], next_record: fit.FieldValues, span: int
+    start_distance: float | None, next_record: fit.FieldValues, span: int
 ) -> float | None:
-    if span <= 1:
+    next_raw = next_record.get(DISTANCE_FIELD)
+    if span <= 1 or start_distance is None or not isinstance(next_raw, int | float):
         return None
-    start_distance = values.get("distance")
-    next_distance = channel_values(next_record).get("distance")
-    if (
-        start_distance is None
-        or next_distance is None
-        or next_distance < start_distance
-    ):
+    next_distance = next_raw / DISTANCE_SCALE
+    if next_distance < start_distance:
         return None
     return (next_distance - start_distance) / span
 
@@ -103,7 +110,9 @@ def build(records: list[fit.FieldValues]) -> Timeline:
         values = channel_values(record)
         distance_step = None
         if index + 1 < len(records):
-            distance_step = _distance_step(values, records[index + 1], span)
+            distance_step = _distance_step(
+                values.get("distance"), records[index + 1], span
+            )
         for second in range(span):
             timeline.timestamps.append(record[TIMESTAMP] + second)
             for name, series in timeline.channels.items():

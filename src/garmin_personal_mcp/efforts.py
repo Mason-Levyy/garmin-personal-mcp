@@ -61,30 +61,25 @@ def fastest_distances(timeline: Timeline) -> list[dict]:
         for seg_start, seg_end in timeline.segments()
         if len(points := segment_distances(timeline, seg_start, seg_end)) >= 2
     ]
-    if not segments:
-        return []
-    max_covered = max(points[-1][1] - points[0][1] for points in segments)
     found = []
     for target in DISTANCES_M:
-        if target > max_covered:
+        candidates = [
+            cover
+            for points in segments
+            if points[-1][1] - points[0][1] >= target
+            and (cover := fastest_cover(points, target)) is not None
+        ]
+        if not candidates:
             break
-        best = None
-        for points in segments:
-            if points[-1][1] - points[0][1] < target:
-                continue
-            candidate = fastest_cover(points, target)
-            if candidate is not None and (best is None or candidate[0] < best[0]):
-                best = candidate
-        if best is not None:
-            seconds, start = best
-            found.append(
-                {
-                    "distance_m": target,
-                    "time_s": seconds,
-                    "avg_pace_s_per_km": round(seconds * 1000 / target, 1),
-                    "start_time": iso_time(timeline.timestamps[start]),
-                }
-            )
+        seconds, start = min(candidates, key=lambda item: item[0])
+        found.append(
+            {
+                "distance_m": target,
+                "time_s": seconds,
+                "avg_pace_s_per_km": round(seconds * 1000 / target, 1),
+                "start_time": iso_time(timeline.timestamps[start]),
+            }
+        )
     return found
 
 
@@ -93,18 +88,15 @@ def efforts_of(timeline: Timeline, channel: str) -> list[tuple[int, float, str]]
     segments = timeline.segments()
     found = []
     for duration in DURATIONS_S:
-        best = None
+        candidates = []
         for seg_start, seg_end in segments:
             if seg_end - seg_start < duration:
                 continue
             candidate = best_window(values[seg_start:seg_end], duration)
-            if candidate is None:
-                continue
-            average, offset = candidate
-            if best is None or average > best[0]:
-                best = (average, seg_start + offset)
-        if best is not None:
-            average, start = best
+            if candidate is not None:
+                candidates.append((candidate[0], seg_start + candidate[1]))
+        if candidates:
+            average, start = max(candidates, key=lambda item: item[0])
             found.append((duration, average, iso_time(timeline.timestamps[start])))
     return found
 

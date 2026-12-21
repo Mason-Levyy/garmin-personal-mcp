@@ -56,8 +56,8 @@ The package is `src/garmin_personal_mcp/`. A tool call flows top to bottom:
   from an activity's FIT file, decoded by the stdlib-only `fit.py`), and
   `womens_health.py`. `analysis.py` composes the FIT-file analysis from
   `timeline.py` (records as one entry per second of timer time),
-  `zones.py` (the watch's per-lap zones), `sample_zones.py` (zones counted
-  from samples), `efforts.py`, `decoupling.py`, and `series.py`. Each
+  `zones.py` (per-lap zones from the watch or samples), `efforts.py`,
+  `decoupling.py`, and `series.py`. Each
   function takes the client first. `day.py` composes several of them into the
   one-day overview.
 - `garmin_api.py` holds the request plumbing they share: `query` (parameter

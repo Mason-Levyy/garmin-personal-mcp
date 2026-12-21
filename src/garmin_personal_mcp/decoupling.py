@@ -22,20 +22,17 @@ def paired_samples(
 def select_channel(
     timeline: Timeline, skip_s: int, *, prefer_power: bool = True
 ) -> tuple[str, list[tuple[float, float]]]:
-    power_pairs = paired_samples(timeline, "power", skip_s)
-    speed_pairs = paired_samples(timeline, "speed", skip_s)
-    has_power = any(value for value, _ in power_pairs)
-    has_speed = any(value for value, _ in speed_pairs)
-    order = (("power", power_pairs, has_power), ("speed", speed_pairs, has_speed))
+    channels = ("power", "speed")
     if not prefer_power:
-        order = (("speed", speed_pairs, has_speed), ("power", power_pairs, has_power))
-    for channel, pairs, has_signal in order:
-        if len(pairs) >= MIN_STEADY_S and has_signal:
+        channels = ("speed", "power")
+    candidates = [(ch, paired_samples(timeline, ch, skip_s)) for ch in channels]
+    for channel, pairs in candidates:
+        if len(pairs) >= MIN_STEADY_S and any(value for value, _ in pairs):
             return channel, pairs
-    for channel, pairs, has_signal in order:
-        if has_signal:
+    for channel, pairs in candidates:
+        if any(value for value, _ in pairs):
             return channel, pairs
-    return order[0][0], order[0][1]
+    return candidates[0]
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
