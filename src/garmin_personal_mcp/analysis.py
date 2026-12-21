@@ -44,23 +44,25 @@ def zones_from_samples(
         window = lap_window(row)
         if floors is None or window is None:
             continue
-        by_lap[row["lap"]] = {
-            "zones_from": "samples",
-            "hr_zones": sample_zones.hr_zones(seconds, window, floors),
-        }
+        hr_zones = sample_zones.hr_zones(seconds, window, floors)
+        if hr_zones:
+            by_lap[row["lap"]] = {"zones_from": "samples", "hr_zones": hr_zones}
     return by_lap
 
 
 def zones_of(
-    client, data: bytes, rows: list[dict], seconds: timeline.Timeline
+    client,
+    zone_messages: list[fit.FieldValues],
+    rows: list[dict],
+    seconds: timeline.Timeline,
 ) -> tuple[list[dict], str | None]:
     by_lap = {
         lap: {"zones_from": "watch", **lap_zones}
-        for lap, lap_zones in zones.lap_zones(data).items()
+        for lap, lap_zones in zones.lap_zones(zone_messages).items()
     }
     missing = [row for row in rows if row["lap"] not in by_lap]
     error = None
-    if missing:
+    if missing and any(seconds.channels["heart_rate"]):
         zone_sets, error = account_zone_sets(client)
         by_lap |= zones_from_samples(zone_sets, missing, seconds)
     result = []
@@ -85,13 +87,30 @@ def analyze_activity(
 ) -> dict:
     data = laps.fit_file(client, activity_id)
     try:
-        rows = laps.lap_rows(data)
+        by_type = fit.read_messages(
+            data,
+            (
+                laps.LAP_MESSAGE,
+                laps.SESSION_MESSAGE,
+                timeline.RECORD_MESSAGE,
+                zones.TIME_IN_ZONE_MESSAGE,
+            ),
+        )
+        rows = laps.lap_rows_from(
+            by_type[laps.LAP_MESSAGE], by_type[laps.SESSION_MESSAGE]
+        )
         windows = None
         if sport is not None:
-            rows = laps.laps_of_sport(rows, sport, activity_id)
-            windows = [w for w in map(lap_window, rows) if w is not None] or None
-        seconds = timeline.build(timeline.records(data, windows))
-        lap_zones, zones_error = zones_of(client, data, rows, seconds)
+            filtered = laps.laps_of_sport(rows, sport, activity_id)
+            if len(filtered) != len(rows):
+                windows = [w for w in map(lap_window, filtered) if w is not None]
+            rows = filtered
+        seconds = timeline.build(
+            timeline.records(by_type[timeline.RECORD_MESSAGE], windows)
+        )
+        lap_zones, zones_error = zones_of(
+            client, by_type[zones.TIME_IN_ZONE_MESSAGE], rows, seconds
+        )
     except fit.FitDecodeError as exc:
         raise laps.unreadable(activity_id, exc) from exc
     result = {"timer_s": len(seconds), "lap_zones": lap_zones}
@@ -100,7 +119,12 @@ def analyze_activity(
             f"Couldn't read the account's heart rate zones, so laps without "
             f"the watch's own zones have none: {zones_error}"
         )
-    result["best_efforts"] = efforts.best_efforts(seconds)
+    is_lap_swim = bool(rows) and all(
+        row.get("sub_sport") == "lap_swimming" for row in rows
+    )
+    result["best_efforts"] = efforts.best_efforts(
+        seconds, include_distances=not is_lap_swim
+    )
     result["aerobic_decoupling"] = decoupling.aerobic_decoupling(
         seconds, decoupling_skip_s
     )

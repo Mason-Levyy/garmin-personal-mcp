@@ -33,15 +33,28 @@ def bucket_row(timeline: Timeline, start: int, end: int) -> dict:
     return row
 
 
+def bucket_ranges(timeline: Timeline, interval_s: int) -> list[tuple[int, int]]:
+    return [
+        (start, min(start + interval_s, seg_end))
+        for seg_start, seg_end in timeline.segments()
+        for start in range(seg_start, seg_end, interval_s)
+    ]
+
+
 def downsample(timeline: Timeline, interval_s: int) -> list[dict]:
-    points = -(-len(timeline) // interval_s)
-    if points > MAX_POINTS:
+    ranges = bucket_ranges(timeline, interval_s)
+    if len(ranges) > MAX_POINTS:
+        segments = timeline.segments()
+        if len(segments) > MAX_POINTS:
+            raise SeriesError(
+                f"This activity has {len(segments)} segments separated by pauses, "
+                f"which exceeds the {MAX_POINTS}-point series limit."
+            )
         shortest = -(-len(timeline) // MAX_POINTS)
+        while len(bucket_ranges(timeline, shortest)) > MAX_POINTS:
+            shortest += 1
         raise SeriesError(
             f"A {interval_s} s series of this {len(timeline)} s activity would "
-            f"have {points} points; pass series_interval_s={shortest} or more."
+            f"have {len(ranges)} points; pass series_interval_s={shortest} or more."
         )
-    return [
-        bucket_row(timeline, start, min(start + interval_s, len(timeline)))
-        for start in range(0, len(timeline), interval_s)
-    ]
+    return [bucket_row(timeline, start, end) for start, end in ranges]

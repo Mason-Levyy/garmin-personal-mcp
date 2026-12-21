@@ -1,9 +1,12 @@
+from collections.abc import Iterable
+
 from . import fit
 
 TIME_IN_ZONE_MESSAGE = 216
 LAP_MESSAGE = 19
 REFERENCE_MESSAGE = 0
 REFERENCE_INDEX = 1
+MESSAGE_INDEX_MASK = 0x0FFF
 ZONE_KINDS = (
     ("hr_zones", 2, 6, "high_bpm"),
     ("power_zones", 5, 9, "high_watts"),
@@ -30,22 +33,26 @@ def zone_rows(times, highs, high_key: str) -> list[dict]:
     return rows
 
 
-def lap_zones(data: bytes) -> dict[int, dict]:
+def lap_zones(data: bytes | Iterable[fit.FieldValues]) -> dict[int, dict]:
     """Zones by lap number. A time_in_zone message points at its lap by
     message_index, which Garmin writes as the lap's 0-based position."""
-    by_lap = {}
-    for message in fit.messages(data, TIME_IN_ZONE_MESSAGE):
+    source = data
+    if isinstance(data, bytes):
+        source = fit.messages(data, TIME_IN_ZONE_MESSAGE)
+    by_lap: dict[int, dict] = {}
+    for message in source:
         if message.get(REFERENCE_MESSAGE) != LAP_MESSAGE:
             continue
         index = message.get(REFERENCE_INDEX)
         if not isinstance(index, int):
             continue
-        zones = {}
+        lap_entry = {}
         for name, times_field, highs_field, high_key in ZONE_KINDS:
             if times_field in message:
-                zones[name] = zone_rows(
+                lap_entry[name] = zone_rows(
                     message[times_field], message.get(highs_field, ()), high_key
                 )
-        if zones:
-            by_lap[index + 1] = zones
+        if lap_entry:
+            lap_number = (index & MESSAGE_INDEX_MASK) + 1
+            by_lap.setdefault(lap_number, {}).update(lap_entry)
     return by_lap

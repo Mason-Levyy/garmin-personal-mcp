@@ -620,8 +620,10 @@ async def garmin_analyze_activity(
     - lap_zones: per lap (lap matches garmin_get_activity_laps, with its
       intensity when set), with zones_from saying where they come from.
       "watch": hr_zones and power_zones as the watch recorded them, each
-      with zone (0 is time below the lowest zone), high_bpm or high_watts
-      (the zone's upper boundary from the watch's settings), and time_s.
+      with zone (0 is time below the lowest zone; a trailing entry without
+      high_bpm/high_watts is time above the highest boundary), high_bpm or
+      high_watts (the zone's upper boundary from the watch's settings), and
+      time_s.
       "samples": for a lap the watch wrote no zones for (often files from
       other apps), hr_zones counted from the heart rate samples against the
       account's zones from garmin_get_heart_rate_zones (the lap's sport,
@@ -632,13 +634,15 @@ async def garmin_analyze_activity(
       avg_pace_s_per_km) and heart_rate (avg_hr, bpm), each the best average
       over 5 s, 60 s, 300 s, 1200 s and 3600 s, with the window's start_time
       (UTC); and distances, the fastest time_s and avg_pace_s_per_km over
-      400, 1000, 1609.344 (a mile), 5000, 10000, 21097.5 and 42195 m. All
-      run on timer time. Durations and distances longer than the activity,
+      400, 1000, 1609.344 (a mile), 5000, 10000, 21097.5 and 42195 m (left
+      out for pool swims). All run on continuous timer time (never spanning
+      a pause). Durations and distances longer than a continuous stretch,
       and channels the device didn't record, are left out.
     - aerobic_decoupling: how much output per heartbeat fell from the first
       half to the second (Pa:HR or Pw:HR), after skipping the first
-      decoupling_skip_s seconds as a warmup. metric is power:hr when the
-      file has power, else speed:hr; skipped_s is the warmup left out;
+      decoupling_skip_s seconds as a warmup. metric is power:hr when at
+      least 20 min of samples after the warmup have power and heart rate,
+      else speed:hr; skipped_s is the warmup left out;
       decoupling_pct is positive when heart rate
       drifted up for the same output (under about 5% is usually read as
       aerobically steady), with each half's averages. It needs 20 min of

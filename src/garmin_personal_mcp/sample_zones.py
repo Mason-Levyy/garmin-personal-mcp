@@ -28,6 +28,8 @@ def hr_zones(
     for heart_rate in timeline.channels["heart_rate"][first:last]:
         if heart_rate:
             seconds[sum(1 for floor in floors if heart_rate >= floor)] += 1
+    if not any(seconds):
+        return []
     rows = []
     for zone, time in enumerate(seconds):
         row: dict = {"zone": zone}

@@ -1,7 +1,7 @@
 import datetime
 import math
 import struct
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 FIT_SIGNATURE = b".FIT"
@@ -59,12 +59,28 @@ class Definition:
 
 def messages(data: bytes, global_number: int) -> Iterator[FieldValues]:
     try:
-        yield from _all_files(data, global_number)
+        for _, values in _all_files(data, {global_number}):
+            yield values
     except (IndexError, struct.error) as exc:
         raise FitDecodeError("the file ends in the middle of a message") from exc
 
 
-def _all_files(data: bytes, global_number: int) -> Iterator[FieldValues]:
+def read_messages(
+    data: bytes, global_numbers: Collection[int]
+) -> dict[int, list[FieldValues]]:
+    wanted = set(global_numbers)
+    grouped: dict[int, list[FieldValues]] = {number: [] for number in wanted}
+    try:
+        for number, values in _all_files(data, wanted):
+            grouped[number].append(values)
+    except (IndexError, struct.error) as exc:
+        raise FitDecodeError("the file ends in the middle of a message") from exc
+    return grouped
+
+
+def _all_files(
+    data: bytes, global_numbers: set[int]
+) -> Iterator[tuple[int, FieldValues]]:
     offset = 0
     while offset < len(data):
         if data[offset + 8 : offset + 12] != FIT_SIGNATURE:
@@ -75,13 +91,13 @@ def _all_files(data: bytes, global_number: int) -> Iterator[FieldValues]:
         data_size = struct.unpack_from("<I", data, offset + 4)[0]
         start = offset + header_size
         end = start + data_size
-        yield from _records(data, start, end, global_number)
+        yield from _records(data, start, end, global_numbers)
         offset = end + FILE_CRC_SIZE
 
 
 def _records(
-    data: bytes, position: int, end: int, global_number: int
-) -> Iterator[FieldValues]:
+    data: bytes, position: int, end: int, global_numbers: set[int]
+) -> Iterator[tuple[int, FieldValues]]:
     definitions: dict[int, Definition] = {}
     last_timestamp = None
     while position < end:
@@ -108,11 +124,11 @@ def _records(
             timestamp = _expand(last_timestamp, time_offset)
         if timestamp is not None:
             last_timestamp = timestamp
-        if definition.global_number == global_number:
+        if definition.global_number in global_numbers:
             values = _values(data, position, definition)
             if timestamp is not None:
                 values.setdefault(TIMESTAMP, timestamp)
-            yield values
+            yield definition.global_number, values
         position += definition.size
 
 
@@ -120,7 +136,10 @@ def _timestamp(data: bytes, position: int, definition: Definition) -> int | None
     for number, size, base_type in definition.fields:
         if number == TIMESTAMP:
             raw = data[position : position + size]
-            return _decode(raw, base_type, definition.byte_order)
+            value = _decode(raw, base_type, definition.byte_order)
+            if isinstance(value, int):
+                return value
+            return None
         position += size
     return None
 

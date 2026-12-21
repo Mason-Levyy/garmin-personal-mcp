@@ -57,10 +57,18 @@ def seconds_of(records):
     return timeline.build(timeline.records(fit_with(records)))
 
 
-def test_timeline_fills_short_gaps_and_collapses_pauses():
+def test_timeline_fills_short_gaps_and_marks_pauses():
     seconds = seconds_of([record(0, hr=100), record(3, hr=110), record(60, hr=120)])
     assert seconds.timestamps == [START, START + 1, START + 2, START + 3, START + 60]
     assert seconds.channels["heart_rate"] == [100, 100, 100, 110, 120]
+    assert seconds.resumed_at == [4]
+    assert seconds.segments() == [(0, 4), (4, 5)]
+
+
+def test_timeline_interpolates_distance_across_smart_recording_gaps():
+    samples = [record(0, distance=0), record(5, distance=2500)]
+    seconds = seconds_of(samples)
+    assert seconds.channels["distance"] == [0.0, 5.0, 10.0, 15.0, 20.0, 25.0]
 
 
 def test_timeline_scales_speed_distance_and_altitude():
@@ -99,6 +107,26 @@ def test_best_efforts_leave_out_channels_without_samples():
     assert set(best) == {"heart_rate"}
 
 
+def test_best_efforts_do_not_span_pauses():
+    before = [record(t, power=400, hr=160) for t in range(30)]
+    after = [record(t, power=400, hr=160) for t in range(630, 660)]
+    best = efforts.best_efforts(seconds_of(before + after))
+    assert [e["duration_s"] for e in best["power"]] == [5]
+
+
+def test_best_window_tolerates_a_short_dropout_in_long_efforts():
+    values = [250.0] * 300
+    values[150] = None
+    assert efforts.best_window(values, 300) == (250.0, 0)
+
+
+def test_best_efforts_leave_out_all_zero_power():
+    samples = [record(t, power=0, hr=140) for t in range(10)]
+    best = efforts.best_efforts(seconds_of(samples))
+    assert "power" not in best
+    assert "heart_rate" in best
+
+
 def steady(minutes, second_half_hr, *, power=NONE16):
     total = minutes * 60
     return [
@@ -129,6 +157,24 @@ def test_decoupling_uses_power_when_the_file_has_it():
 def test_decoupling_needs_twenty_minutes():
     result = decoupling.aerobic_decoupling(seconds_of(steady(10, 150)))
     assert "at least 1200 s" in result["not_computed"]
+    assert "decoupling_skip_s" not in result["not_computed"]
+
+
+def test_decoupling_falls_back_to_speed_when_power_is_sparse():
+    samples = steady(30, 147)
+    for t in range(300):
+        samples[t] = record(t, hr=140, power=220, speed=3000)
+    result = decoupling.aerobic_decoupling(seconds_of(samples))
+    assert result["metric"] == "speed:hr"
+    assert result["decoupling_pct"] == 4.8
+
+
+def test_decoupling_ignores_power_only_in_the_skipped_warmup():
+    samples = steady(35, 140)
+    for t in range(600):
+        samples[t] = record(t, hr=140, power=220, speed=3000)
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert result["metric"] == "speed:hr"
 
 
 def test_series_averages_each_bucket():
@@ -149,6 +195,17 @@ def test_series_rejects_too_many_points_with_the_interval_to_use():
     seconds = seconds_of([record(t, hr=120) for t in range(2001)])
     with pytest.raises(series.SeriesError, match="series_interval_s=3 or more"):
         series.downsample(seconds, 1)
+
+
+def test_series_does_not_span_a_pause():
+    samples = [record(t, hr=120) for t in range(20)]
+    samples += [record(t, hr=160) for t in range(620, 640)]
+    rows = series.downsample(seconds_of(samples), 30)
+    assert len(rows) == 2
+    assert rows[0]["hr"] == 120
+    assert rows[0]["time"] == fit.iso_time(START)
+    assert rows[1]["hr"] == 160
+    assert rows[1]["time"] == fit.iso_time(START + 620)
 
 
 def zone_message(lap_index, hr_times, power_times=(NONE32,) * 8):
@@ -209,6 +266,31 @@ def test_analysis_keeps_the_samples_of_the_requested_sport(client):
     assert "power" not in result["best_efforts"]
     assert result["series"][0]["hr"] == 160
 
+    cycling = analysis.analyze_activity(client, 123, "cycling")
+    assert cycling["timer_s"] == 100
+
+
+def test_watch_zones_merge_split_messages_and_mask_index_flags(client):
+    hr_only = zone_message(0x8000 | 0, (0, 10000, 20000, 0, 0, 0))
+    power_only = {
+        0: LAP,
+        1: 0,
+        2: (NONE32,) * 6,
+        6: (NONE8,) * 6,
+        5: (0, 15000, 15000, 0, 0, 0, 0, 0),
+        9: (0, 150, 220, 260, 300, 350, 400, 500),
+    }
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with([record(0, hr=140)], [lap_values()], [hr_only, power_only]),
+    )
+
+    (lap,) = analysis.analyze_activity(client, 123)["lap_zones"]
+    assert lap["lap"] == 1
+    assert "hr_zones" in lap
+    assert "power_zones" in lap
+    assert lap["power_zones"][2] == {"zone": 2, "high_watts": 220, "time_s": 15.0}
+
 
 def test_analysis_of_a_sport_the_file_lacks_lists_its_sports(client):
     client.downloads[123] = zipped(
@@ -241,11 +323,42 @@ def test_fastest_distances_use_timer_time_and_skip_longer_ones():
     }
 
 
-def test_fastest_distances_skip_pauses():
+def test_fastest_distances_do_not_span_pauses():
     samples = [record(t, distance=t * 10000) for t in range(4)]
     samples += [record(t, distance=30000 + (t - 599) * 10000) for t in range(600, 604)]
+    assert efforts.fastest_distances(seconds_of(samples)) == []
+
+
+def test_a_manual_entry_with_one_long_gap_has_no_fastest_distances():
+    samples = [record(0, distance=0), record(1200, distance=300000)]
+    assert efforts.fastest_distances(seconds_of(samples)) == []
+
+
+def test_fastest_distances_are_accurate_with_smart_recording():
+    samples = [record(t, distance=t * 500) for t in range(0, 105, 5)]
     (fastest,) = efforts.fastest_distances(seconds_of(samples))
-    assert fastest["time_s"] == 4
+    assert fastest["distance_m"] == 400
+    assert fastest["time_s"] == 80
+
+
+def test_fastest_distances_drop_records_that_go_backwards():
+    samples = [record(t, distance=t * 1000) for t in range(120)]
+    samples[50] = record(50, distance=0)
+    fastest = efforts.fastest_distances(seconds_of(samples))
+    assert fastest[0]["time_s"] == 40
+
+
+def test_lap_swims_leave_out_fastest_distances(client):
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, speed=1000, distance=t * 100) for t in range(600)],
+            [lap_values({25: 5, 39: 17})],
+        ),
+    )
+    best = analysis.analyze_activity(client, 123)["best_efforts"]
+    assert "distances" not in best
+    assert "pace" in best
 
 
 def test_best_efforts_include_distances():
@@ -296,6 +409,19 @@ def test_laps_without_watch_zones_get_zones_from_samples(client):
     assert [zone["time_s"] for zone in first["hr_zones"]] == [10, 0, 0, 20, 10, 0]
     assert first["hr_zones"][1] == {"zone": 1, "low_bpm": 110, "time_s": 0}
     assert sum(zone["time_s"] for zone in second["hr_zones"]) == 20
+
+
+def test_laps_without_hr_samples_skip_account_zones_and_zero_rows(client):
+    client.routes["heartRateZones"] = load_fixture("heart_rate_zones.json")
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with([record(t, speed=3000) for t in range(20)], [lap_values()]),
+    )
+
+    result = analysis.analyze_activity(client, 123)
+
+    assert result["lap_zones"] == []
+    assert not any("heartRateZones" in path for path, _ in client.calls)
 
 
 def test_unreadable_account_zones_are_reported_not_raised(client):

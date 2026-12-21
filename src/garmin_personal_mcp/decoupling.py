@@ -5,10 +5,31 @@ from .timeline import Timeline
 MIN_STEADY_S = 1200
 
 
-def output_channel(timeline: Timeline) -> str:
-    if any(timeline.channels["power"]):
-        return "power"
-    return "speed"
+def paired_samples(
+    timeline: Timeline, channel: str, skip_s: int
+) -> list[tuple[float, float]]:
+    return [
+        (value, heart_rate)
+        for value, heart_rate in zip(
+            timeline.channels[channel][skip_s:],
+            timeline.channels["heart_rate"][skip_s:],
+            strict=True,
+        )
+        if value is not None and heart_rate
+    ]
+
+
+def select_channel(
+    timeline: Timeline, skip_s: int
+) -> tuple[str, list[tuple[float, float]]]:
+    power_pairs = paired_samples(timeline, "power", skip_s)
+    has_power = any(value for value, _ in power_pairs)
+    if len(power_pairs) >= MIN_STEADY_S and has_power:
+        return "power", power_pairs
+    speed_pairs = paired_samples(timeline, "speed", skip_s)
+    if not speed_pairs and has_power:
+        return "power", power_pairs
+    return "speed", speed_pairs
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
@@ -21,22 +42,18 @@ def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
 
 
 def aerobic_decoupling(timeline: Timeline, skip_s: int = 0) -> dict:
-    channel = output_channel(timeline)
-    pairs = [
-        (value, heart_rate)
-        for value, heart_rate in zip(
-            timeline.channels[channel][skip_s:],
-            timeline.channels["heart_rate"][skip_s:],
-            strict=True,
-        )
-        if value is not None and heart_rate
-    ]
+    channel, pairs = select_channel(timeline, skip_s)
     if len(pairs) < MIN_STEADY_S:
+        if skip_s:
+            return {
+                "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "
+                f"both {channel} and heart rate; decoupling needs at least "
+                f"{MIN_STEADY_S} s of steady effort. A smaller decoupling_skip_s "
+                "keeps more of a short activity."
+            }
         return {
-            "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "
-            f"both {channel} and heart rate; decoupling needs at least "
-            f"{MIN_STEADY_S} s of steady effort. A smaller decoupling_skip_s "
-            "keeps more of a short activity."
+            "not_computed": f"Only {len(pairs)} s have both {channel} and heart "
+            f"rate; decoupling needs at least {MIN_STEADY_S} s of steady effort."
         }
     middle = len(pairs) // 2
     first, first_ratio = half(channel, pairs[:middle])

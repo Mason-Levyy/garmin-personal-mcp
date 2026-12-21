@@ -168,11 +168,24 @@ def get_activity_laps(client, activity_id: int, sport: str | None = None) -> lis
 
 
 def lap_rows(data: bytes) -> list[dict]:
-    samples = heart_rate_samples(data)
-    sessions = session_sports(data)
+    by_type = fit.read_messages(data, (LAP_MESSAGE, SESSION_MESSAGE, RECORD_MESSAGE))
+    return lap_rows_from(
+        by_type[LAP_MESSAGE], by_type[SESSION_MESSAGE], by_type[RECORD_MESSAGE]
+    )
+
+
+def lap_rows_from(
+    lap_messages: list[fit.FieldValues],
+    session_messages: list[fit.FieldValues],
+    record_messages: list[fit.FieldValues] | None = None,
+) -> list[dict]:
+    samples: list[tuple[int, int]] = []
+    if record_messages is not None:
+        samples = heart_rate_samples(record_messages)
+    sessions = session_sports(session_messages)
     return [
         lap_row(number, message, samples, sessions)
-        for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
+        for number, message in enumerate(lap_messages, start=1)
     ]
 
 
@@ -204,7 +217,7 @@ def fit_file(client, activity_id: int) -> bytes:
     if not fit_names:
         raise LapsError(
             f"Activity {activity_id} has no FIT file (its download holds "
-            f"{', '.join(files) or 'nothing'}), so it has no laps to read. "
+            f"{', '.join(files) or 'nothing'}), so it can't be read. "
             "Activities uploaded as GPX or TCX are stored that way."
         )
     try:
@@ -213,22 +226,26 @@ def fit_file(client, activity_id: int) -> bytes:
     except (zipfile.BadZipFile, zlib.error) as exc:
         raise LapsError(
             f"Garmin's file for activity {activity_id} is damaged ({exc}), "
-            "so its laps can't be read. Try again later."
+            "so it can't be read. Try again later."
         ) from exc
 
 
-def heart_rate_samples(data: bytes) -> list[tuple[int, int]]:
+def heart_rate_samples(
+    record_messages: list[fit.FieldValues],
+) -> list[tuple[int, int]]:
     samples = [
         (record[TIMESTAMP], record[RECORD_HEART_RATE])
-        for record in fit.messages(data, RECORD_MESSAGE)
+        for record in record_messages
         if TIMESTAMP in record and RECORD_HEART_RATE in record
     ]
     return sorted(samples)
 
 
-def session_sports(data: bytes) -> list[tuple[float, float, dict]]:
+def session_sports(
+    session_messages: list[fit.FieldValues],
+) -> list[tuple[float, float, dict]]:
     sessions = []
-    for session in fit.messages(data, SESSION_MESSAGE):
+    for session in session_messages:
         if START_TIME not in session:
             continue
         start = session[START_TIME]
