@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - `garmin_analyze_activity`: second-by-second analysis of an activity from
@@ -15,10 +17,10 @@ All notable changes to this project are documented here. The format follows
   against another lap's watch zones or else the account's), best average
   power, pace and heart rate over 5 s, 1, 5, 20 and 60 min, fastest times
   over 400 m to the marathon (never spanning pauses, which come from the
-  file's timer stop events, and left out for pool swims), aerobic decoupling (Pa:HR for runs, Pw:HR or Pa:HR for other
-  sports) for efforts of 20 min or more after a skipped warmup
-  (`decoupling_skip_s`, 10 min by default), and an optional downsampled
-  time series (`include_series`, `series_interval_s`). `sport` selects one
+  file's timer stop events, and left out for pool swims), aerobic
+  decoupling (Pa:HR for runs, Pw:HR or Pa:HR for other sports) for efforts
+  of 20 min or more after a skipped warmup (`decoupling_skip_s`, 10 min by
+  default), and an optional downsampled time series (`include_series`, `series_interval_s`). `sport` selects one
   leg of a multisport activity (required when a file has multiple sports,
   as in a brick). No GPS positions are returned and nothing is saved on
   disk.
@@ -195,7 +197,8 @@ All notable changes to this project are documented here. The format follows
 - Streamable HTTP transport (`--http`), with `--allowed-host` for running
   behind a reverse proxy.
 
-[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.2.0...v0.3.0
