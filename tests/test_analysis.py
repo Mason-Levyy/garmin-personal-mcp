@@ -644,3 +644,17 @@ def test_a_lone_record_between_stops_still_counts_one_second():
         timeline.records(fit_with(samples)), [START + 5, START + 35]
     )
     assert seconds.channels["heart_rate"] == [100, 110, 120]
+
+
+def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
+    stops = timeline.timer_stops(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(102, START_EVENT),
+            timer_event(200, STOP_ALL),
+            timer_event(260, START_EVENT),
+            timer_event(400, STOP_ALL),
+        ]
+    )
+    assert stops == [START + 200, START + 400]

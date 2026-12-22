@@ -15,6 +15,7 @@ EVENT_MESSAGE = 21
 EVENT = 0
 EVENT_TYPE = 1
 TIMER_EVENT = 0
+TIMER_START = 0
 TIMER_STOPS = {1, 4, 8, 9}
 
 CHANNELS = (
@@ -78,16 +79,25 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     """With smart recording, Garmin watches often leave 11-15 s between
     records while the timer runs, so when a file has timer events, only a
     timer stop marks a pause. Files without any (some bike computers, manual
-    entries) fall back to treating a gap over MAX_GAP_S as one."""
-    timer_events = [event for event in events if event.get(EVENT) == TIMER_EVENT]
+    entries) fall back to treating a gap over MAX_GAP_S as one. A stop the
+    timer restarts from within MAX_GAP_S is left out too, so a brief stop
+    doesn't cost a long effort its window."""
+    timer_events = sorted(
+        (event[TIMESTAMP], event.get(EVENT_TYPE))
+        for event in events
+        if event.get(EVENT) == TIMER_EVENT and isinstance(event.get(TIMESTAMP), int)
+    )
     if not timer_events:
         return None
-    return sorted(
-        event[TIMESTAMP]
-        for event in timer_events
-        if event.get(EVENT_TYPE) in TIMER_STOPS
-        and isinstance(event.get(TIMESTAMP), int)
-    )
+    following = [*timer_events[1:], (None, None)]
+    return [
+        timestamp
+        for (timestamp, event_type), (later, later_type) in zip(
+            timer_events, following, strict=True
+        )
+        if event_type in TIMER_STOPS
+        and not (later_type == TIMER_START and later - timestamp <= MAX_GAP_S)
+    ]
 
 
 def is_pause(start: int, end: int, stops: list[int] | None) -> bool:
