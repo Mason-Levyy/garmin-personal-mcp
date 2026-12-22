@@ -123,6 +123,7 @@ def _distance_step(
 def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Timeline:
     timeline = Timeline()
     paused = False
+    stretch_start = 0
     for index, record in enumerate(records):
         span = 1
         next_paused = False
@@ -137,7 +138,12 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
                 span = gap
         if paused:
             timeline.resumed_at.append(len(timeline))
+            stretch_start = len(timeline)
             paused = False
+        # The record at a timer stop marks the end of the stretch rather than
+        # a second of it; counting it added a second per pause.
+        if next_paused and len(timeline) > stretch_start:
+            span = 0
         values = channel_values(record)
         distance_step = None
         if index + 1 < len(records):

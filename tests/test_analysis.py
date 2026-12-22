@@ -61,10 +61,10 @@ def seconds_of(records):
 
 def test_timeline_fills_short_gaps_and_marks_pauses():
     seconds = seconds_of([record(0, hr=100), record(3, hr=110), record(60, hr=120)])
-    assert seconds.timestamps == [START, START + 1, START + 2, START + 3, START + 60]
-    assert seconds.channels["heart_rate"] == [100, 100, 100, 110, 120]
-    assert seconds.resumed_at == [4]
-    assert seconds.segments() == [(0, 4), (4, 5)]
+    assert seconds.timestamps == [START, START + 1, START + 2, START + 60]
+    assert seconds.channels["heart_rate"] == [100, 100, 100, 120]
+    assert seconds.resumed_at == [3]
+    assert seconds.segments() == [(0, 3), (3, 4)]
 
 
 def test_timeline_interpolates_distance_across_smart_recording_gaps():
@@ -600,9 +600,9 @@ def test_with_timer_events_only_a_stop_is_a_pause():
 
     seconds = timeline.build(timeline.records(fit_with(samples)), stops)
 
-    assert len(seconds) == 17
+    assert len(seconds) == 16
     assert seconds.channels["heart_rate"][14] == 100
-    assert seconds.resumed_at == [16]
+    assert seconds.resumed_at == [15]
 
 
 def test_values_are_left_empty_past_a_minute_without_samples():
@@ -630,3 +630,17 @@ def test_analysis_reads_timer_events_from_the_file(client):
 def test_decoupling_without_power_or_speed_names_neither():
     result = decoupling.aerobic_decoupling(seconds_of([record(0, hr=150)]))
     assert "power or speed" in result["not_computed"]
+
+
+def test_each_stretch_counts_the_seconds_between_its_first_and_stop_records():
+    samples = [record(t, hr=100) for t in (0, 5, 10, 40, 45)]
+    seconds = timeline.build(timeline.records(fit_with(samples)), [START + 12])
+    assert seconds.segments() == [(0, 10), (10, 16)]
+
+
+def test_a_lone_record_between_stops_still_counts_one_second():
+    samples = [record(0, hr=100), record(30, hr=110), record(60, hr=120)]
+    seconds = timeline.build(
+        timeline.records(fit_with(samples)), [START + 5, START + 35]
+    )
+    assert seconds.channels["heart_rate"] == [100, 110, 120]

@@ -3,6 +3,7 @@ from statistics import fmean
 from .timeline import Timeline
 
 MIN_STEADY_S = 1200
+NO_OUTPUT = "power or speed"
 
 
 def paired_samples(
@@ -32,7 +33,7 @@ def select_channel(
     for channel, pairs in candidates:
         if any(value for value, _ in pairs):
             return channel, pairs
-    return "power or speed", []
+    return NO_OUTPUT, []
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
@@ -52,6 +53,11 @@ def aerobic_decoupling(
     timeline: Timeline, skip_s: int = 0, *, prefer_power: bool = True
 ) -> dict:
     channel, pairs = select_channel(timeline, skip_s, prefer_power=prefer_power)
+    if not pairs and channel == NO_OUTPUT:
+        return {
+            "not_computed": "The file has no power or speed samples with heart "
+            "rate, so decoupling can't be computed."
+        }
     if len(pairs) < MIN_STEADY_S:
         if skip_s:
             return {
