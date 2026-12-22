@@ -17,13 +17,13 @@ All notable changes to this project are documented here. The format follows
   against another lap's watch zones or else the account's), best average
   power, pace and heart rate over 5 s, 1, 5, 20 and 60 min, fastest times
   over 400 m to the marathon (never spanning pauses, which come from the
-  file's timer stop events, and left out for pool swims), aerobic
-  decoupling (Pa:HR for runs, Pw:HR or Pa:HR for other sports) for efforts
-  of 20 min or more after a skipped warmup (`decoupling_skip_s`, 10 min by
-  default), and an optional downsampled time series (`include_series`, `series_interval_s`). `sport` selects one
-  leg of a multisport activity (required when a file has multiple sports,
-  as in a brick). No GPS positions are returned and nothing is saved on
-  disk.
+  file's timer stop events, and left out for pool swims), aerobic decoupling
+  (Pa:HR for runs, Pw:HR or Pa:HR for other sports) for efforts of 20 min or
+  more after a skipped warmup (`decoupling_skip_s`, 10 min by default), and
+  an optional downsampled time series (`include_series`,
+  `series_interval_s`). `sport` selects one leg of a multisport activity
+  (required when a file has multiple sports, as in a brick). No GPS
+  positions are returned and nothing is saved on disk.
 
 ## [0.5.0] - 2026-12-18
 
