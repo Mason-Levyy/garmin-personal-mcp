@@ -5,13 +5,8 @@ from dataclasses import dataclass, field
 
 from . import fit
 
-RECORD_MESSAGE = 20
-TIMESTAMP = 253
-DISTANCE_FIELD = 5
-DISTANCE_SCALE = 100
 MAX_GAP_S = 10
 MAX_FILL_S = 60
-EVENT_MESSAGE = 21
 EVENT = 0
 EVENT_TYPE = 1
 TIMER_EVENT = 0
@@ -24,7 +19,7 @@ CHANNELS = (
     ("speed", (73, 6), 1000, 0),
     ("cadence", (4,), 1, 0),
     ("altitude", (78, 2), 5, 500),
-    ("distance", (DISTANCE_FIELD,), DISTANCE_SCALE, 0),
+    ("distance", (5,), 100, 0),
 )
 
 
@@ -59,20 +54,17 @@ def lap_window(row: dict) -> tuple[float, float] | None:
 
 
 def records(
-    data: bytes | Iterable[fit.FieldValues],
+    source: Iterable[fit.FieldValues],
     windows: list[tuple[float, float]] | None = None,
 ) -> list[fit.FieldValues]:
-    source = data
-    if isinstance(data, bytes):
-        source = fit.messages(data, RECORD_MESSAGE)
     kept = []
     for record in source:
-        timestamp = record.get(TIMESTAMP)
+        timestamp = record.get(fit.TIMESTAMP)
         if not isinstance(timestamp, int):
             continue
         if windows is None or any(start <= timestamp < end for start, end in windows):
             kept.append(record)
-    return sorted(kept, key=lambda record: record[TIMESTAMP])
+    return sorted(kept, key=lambda record: record[fit.TIMESTAMP])
 
 
 def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
@@ -83,9 +75,9 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     timer restarts from within MAX_GAP_S is left out too, so a brief stop
     doesn't cost a long effort its window."""
     timer_events = sorted(
-        (event[TIMESTAMP], event.get(EVENT_TYPE))
+        (event[fit.TIMESTAMP], event.get(EVENT_TYPE))
         for event in events
-        if event.get(EVENT) == TIMER_EVENT and isinstance(event.get(TIMESTAMP), int)
+        if event.get(EVENT) == TIMER_EVENT and isinstance(event.get(fit.TIMESTAMP), int)
     )
     if not timer_events:
         return None
@@ -121,10 +113,9 @@ def channel_values(record: fit.FieldValues) -> dict[str, float]:
 def _distance_step(
     start_distance: float | None, next_record: fit.FieldValues, span: int
 ) -> float | None:
-    next_raw = next_record.get(DISTANCE_FIELD)
-    if span <= 1 or start_distance is None or not isinstance(next_raw, int | float):
+    next_distance = channel_values(next_record).get("distance")
+    if span <= 1 or start_distance is None or next_distance is None:
         return None
-    next_distance = next_raw / DISTANCE_SCALE
     if next_distance < start_distance:
         return None
     return (next_distance - start_distance) / span
@@ -138,11 +129,11 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
         span = 1
         next_paused = False
         if index + 1 < len(records):
-            following = records[index + 1][TIMESTAMP]
-            gap = following - record[TIMESTAMP]
+            following = records[index + 1][fit.TIMESTAMP]
+            gap = following - record[fit.TIMESTAMP]
             if gap == 0:
                 continue
-            if is_pause(record[TIMESTAMP], following, stops):
+            if is_pause(record[fit.TIMESTAMP], following, stops):
                 next_paused = True
             else:
                 span = gap
@@ -161,7 +152,7 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
                 values.get("distance"), records[index + 1], span
             )
         for second in range(span):
-            timeline.timestamps.append(record[TIMESTAMP] + second)
+            timeline.timestamps.append(record[fit.TIMESTAMP] + second)
             for name, series in timeline.channels.items():
                 value = values.get(name)
                 if second >= MAX_FILL_S:

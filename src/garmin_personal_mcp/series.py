@@ -1,10 +1,12 @@
 from statistics import fmean
 
 from .fit import iso_time
+from .laps import LapsError, pace_s_per_km
 from .timeline import Timeline
 
 MAX_POINTS = 1000
 AVERAGED = (
+    ("speed", "speed_mps", 3),
     ("heart_rate", "hr", None),
     ("power", "power", None),
     ("cadence", "cadence", None),
@@ -12,7 +14,7 @@ AVERAGED = (
 )
 
 
-class SeriesError(ValueError):
+class SeriesError(LapsError):
     pass
 
 
@@ -21,15 +23,12 @@ def bucket_row(timeline: Timeline, start: int, end: int) -> dict:
     distances = [d for d in timeline.channels["distance"][start:end] if d is not None]
     if distances:
         row["distance_m"] = round(distances[-1], 1)
-    speeds = [s for s in timeline.channels["speed"][start:end] if s is not None]
-    if speeds:
-        row["speed_mps"] = round(fmean(speeds), 3)
-        if row["speed_mps"]:
-            row["pace_s_per_km"] = round(1000 / row["speed_mps"], 1)
     for channel, name, digits in AVERAGED:
         values = [v for v in timeline.channels[channel][start:end] if v is not None]
         if values:
             row[name] = round(fmean(values), digits)
+        if name == "speed_mps" and row.get(name):
+            row["pace_s_per_km"] = pace_s_per_km(row[name])
     return row
 
 

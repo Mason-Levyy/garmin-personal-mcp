@@ -12,6 +12,11 @@ DEVELOPER_DATA = 0x20
 BIG_ENDIAN = 1
 BASE_TYPE_NUMBER = 0x1F
 TIMESTAMP = 253
+SESSION_MESSAGE = 18
+LAP_MESSAGE = 19
+RECORD_MESSAGE = 20
+EVENT_MESSAGE = 21
+TIME_IN_ZONE_MESSAGE = 216
 EPOCH = datetime.datetime(1989, 12, 31, tzinfo=datetime.UTC)
 
 BASE_TYPES = {
@@ -58,11 +63,7 @@ class Definition:
 
 
 def messages(data: bytes, global_number: int) -> Iterator[FieldValues]:
-    try:
-        for _, values in _all_files(data, {global_number}):
-            yield values
-    except (IndexError, struct.error) as exc:
-        raise FitDecodeError("the file ends in the middle of a message") from exc
+    return iter(read_messages(data, (global_number,))[global_number])
 
 
 def read_messages(
@@ -196,6 +197,8 @@ def _decode(
         return None
     code, invalid = layout
     size = struct.calcsize(code)
+    if len(raw) == size:
+        return _valid(struct.unpack(byte_order + code, raw)[0], invalid)
     if not raw or len(raw) % size:
         return None
     count = len(raw) // size
@@ -205,8 +208,6 @@ def _decode(
     )
     if all(value is None for value in values):
         return None
-    if count == 1:
-        return values[0]
     return values
 
 

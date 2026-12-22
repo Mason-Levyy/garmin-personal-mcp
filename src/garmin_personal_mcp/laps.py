@@ -5,12 +5,8 @@ import zlib
 
 from . import activities, fit
 
-LAP_MESSAGE = 19
-SESSION_MESSAGE = 18
 SESSION_SPORT = 5
 SESSION_SUB_SPORT = 6
-RECORD_MESSAGE = 20
-TIMESTAMP = 253
 RECORD_HEART_RATE = 3
 END_HR_MAX_GAP_S = 10
 
@@ -168,9 +164,13 @@ def get_activity_laps(client, activity_id: int, sport: str | None = None) -> lis
 
 
 def lap_rows(data: bytes) -> list[dict]:
-    by_type = fit.read_messages(data, (LAP_MESSAGE, SESSION_MESSAGE, RECORD_MESSAGE))
+    by_type = fit.read_messages(
+        data, (fit.LAP_MESSAGE, fit.SESSION_MESSAGE, fit.RECORD_MESSAGE)
+    )
     return lap_rows_from(
-        by_type[LAP_MESSAGE], by_type[SESSION_MESSAGE], by_type[RECORD_MESSAGE]
+        by_type[fit.LAP_MESSAGE],
+        by_type[fit.SESSION_MESSAGE],
+        by_type[fit.RECORD_MESSAGE],
     )
 
 
@@ -197,8 +197,28 @@ def unreadable(activity_id: int, exc: fit.FitDecodeError) -> LapsError:
     )
 
 
+def sports_of(rows: list[dict]) -> list:
+    return sorted({row["sport"] for row in rows if "sport" in row})
+
+
+def require_single_sport(rows: list[dict], activity_id: int) -> None:
+    sports = sports_of(rows)
+    if len(sports) <= 1:
+        return
+    non_transition = [name for name in sports if name != "transition"]
+    example = sports[0]
+    if non_transition:
+        example = non_transition[0]
+    raise LapsError(
+        f"Activity {activity_id} is a multisport file with laps from "
+        f"{', '.join(str(name) for name in sports)}. Analyzing all legs "
+        f"together mixes their metrics; pass sport='{example}' (or another "
+        "leg's sport) to analyze one leg."
+    )
+
+
 def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
-    sports = sorted({row["sport"] for row in rows if "sport" in row})
+    sports = sports_of(rows)
     if not sports:
         return rows
     kept = [row for row in rows if row.get("sport") == sport]
@@ -234,9 +254,9 @@ def heart_rate_samples(
     record_messages: list[fit.FieldValues],
 ) -> list[tuple[int, int]]:
     samples = [
-        (record[TIMESTAMP], record[RECORD_HEART_RATE])
+        (record[fit.TIMESTAMP], record[RECORD_HEART_RATE])
         for record in record_messages
-        if TIMESTAMP in record and RECORD_HEART_RATE in record
+        if fit.TIMESTAMP in record and RECORD_HEART_RATE in record
     ]
     return sorted(samples)
 
@@ -327,5 +347,9 @@ def lap_row(
         if heart_rate is not None:
             row["end_hr"] = heart_rate
     if row.get("avg_speed_mps"):
-        row["avg_pace_s_per_km"] = round(1000 / row["avg_speed_mps"], 1)
+        row["avg_pace_s_per_km"] = pace_s_per_km(row["avg_speed_mps"])
     return row
+
+
+def pace_s_per_km(speed_mps: float) -> float:
+    return round(1000 / speed_mps, 1)

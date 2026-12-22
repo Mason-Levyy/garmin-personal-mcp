@@ -55,8 +55,12 @@ def fit_with(records, lap_list=(), zone_messages=()):
     )
 
 
+def records_in(data):
+    return timeline.records(fit.messages(data, fit.RECORD_MESSAGE))
+
+
 def seconds_of(records):
-    return timeline.build(timeline.records(fit_with(records)))
+    return timeline.build(records_in(fit_with(records)))
 
 
 def test_timeline_fills_short_gaps_and_marks_pauses():
@@ -598,7 +602,7 @@ def test_with_timer_events_only_a_stop_is_a_pause():
         [timer_event(0, START_EVENT), timer_event(20, STOP_ALL), timer_event(95, 0)]
     )
 
-    seconds = timeline.build(timeline.records(fit_with(samples)), stops)
+    seconds = timeline.build(records_in(fit_with(samples)), stops)
 
     assert len(seconds) == 16
     assert seconds.channels["heart_rate"][14] == 100
@@ -607,7 +611,7 @@ def test_with_timer_events_only_a_stop_is_a_pause():
 
 def test_values_are_left_empty_past_a_minute_without_samples():
     samples = [record(0, hr=100), record(90, hr=110)]
-    seconds = timeline.build(timeline.records(fit_with(samples)), [])
+    seconds = timeline.build(records_in(fit_with(samples)), [])
     assert len(seconds) == 91
     assert seconds.channels["heart_rate"][59] == 100
     assert seconds.channels["heart_rate"][60] is None
@@ -634,15 +638,13 @@ def test_decoupling_without_power_or_speed_names_neither():
 
 def test_each_stretch_counts_the_seconds_between_its_first_and_stop_records():
     samples = [record(t, hr=100) for t in (0, 5, 10, 40, 45)]
-    seconds = timeline.build(timeline.records(fit_with(samples)), [START + 12])
+    seconds = timeline.build(records_in(fit_with(samples)), [START + 12])
     assert seconds.segments() == [(0, 10), (10, 16)]
 
 
 def test_a_lone_record_between_stops_still_counts_one_second():
     samples = [record(0, hr=100), record(30, hr=110), record(60, hr=120)]
-    seconds = timeline.build(
-        timeline.records(fit_with(samples)), [START + 5, START + 35]
-    )
+    seconds = timeline.build(records_in(fit_with(samples)), [START + 5, START + 35])
     assert seconds.channels["heart_rate"] == [100, 110, 120]
 
 

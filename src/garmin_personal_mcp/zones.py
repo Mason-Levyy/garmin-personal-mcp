@@ -1,13 +1,9 @@
 import bisect
 from collections.abc import Iterable, Iterator
 
-from garmin_personal_api import HttpError
-
 from . import fit, profile, timeline
-from .garmin_client import UNAUTHORIZED
+from .garmin_client import read_or_error
 
-TIME_IN_ZONE_MESSAGE = 216
-LAP_MESSAGE = 19
 REFERENCE_MESSAGE = 0
 REFERENCE_INDEX = 1
 MESSAGE_INDEX_MASK = 0x0FFF
@@ -33,24 +29,21 @@ def clean_seconds(time_ms: int | float) -> int | float:
 
 
 def lap_messages(
-    data: bytes | Iterable[fit.FieldValues],
+    zone_messages: Iterable[fit.FieldValues],
 ) -> Iterator[tuple[int, fit.FieldValues]]:
     """A time_in_zone message points at its lap by message_index, which
     Garmin writes as the lap's 0-based position."""
-    source = data
-    if isinstance(data, bytes):
-        source = fit.messages(data, TIME_IN_ZONE_MESSAGE)
-    for message in source:
-        if message.get(REFERENCE_MESSAGE) != LAP_MESSAGE:
+    for message in zone_messages:
+        if message.get(REFERENCE_MESSAGE) != fit.LAP_MESSAGE:
             continue
         index = message.get(REFERENCE_INDEX)
         if isinstance(index, int):
             yield (index & MESSAGE_INDEX_MASK) + 1, message
 
 
-def lap_zones(data: bytes | Iterable[fit.FieldValues]) -> dict[int, dict]:
+def lap_zones(zone_messages: Iterable[fit.FieldValues]) -> dict[int, dict]:
     by_lap: dict[int, dict] = {}
-    for lap_number, message in lap_messages(data):
+    for lap_number, message in lap_messages(zone_messages):
         lap_entry: dict = {}
         for times_key, times_field, highs_field, highs_key in ZONE_KINDS:
             if times_field not in message:
@@ -115,17 +108,6 @@ def watch_hr_floors(rows: list[dict], by_lap: dict[int, dict]) -> list[int] | No
     return None
 
 
-def account_zone_sets(client) -> tuple[list | None, str | None]:
-    """Missing zones shouldn't sink the rest of the analysis, but a 401 still
-    propagates so garmin_client.call can retry with a fresh token."""
-    try:
-        return profile.get_heart_rate_zones(client), None
-    except HttpError as exc:
-        if exc.status_code == UNAUTHORIZED:
-            raise
-        return None, str(exc)
-
-
 def fill_from_samples(
     client, rows: list[dict], by_lap: dict[int, dict], seconds: timeline.Timeline
 ) -> str | None:
@@ -133,11 +115,10 @@ def fill_from_samples(
     if not missing or not any(seconds.channels["heart_rate"]):
         return None
     floors = watch_hr_floors(rows, by_lap)
-    source = "watch"
+    from_account = floors is None
     error = None
-    if floors is None:
-        source = "account"
-        zone_sets, error = account_zone_sets(client)
+    if from_account:
+        zone_sets, error = read_or_error(profile.get_heart_rate_zones, client)
         sport = next((row["sport"] for row in missing if "sport" in row), None)
         floors = floors_for(zone_sets, sport)
     if floors is None:
@@ -150,7 +131,7 @@ def fill_from_samples(
         if not hr_s:
             continue
         entry: dict = {"zones_from": "samples", "hr_s": hr_s}
-        if source == "account":
+        if from_account:
             entry["hr_low_bpm"] = floors
         by_lap.setdefault(row["lap"], {}).update(entry)
     return error
@@ -165,11 +146,7 @@ def shared_boundaries(rows: list[dict], by_lap: dict[int, dict]) -> dict:
         if "hr_high_bpm" in data and "hr_high_bpm" not in boundaries:
             boundaries["hr_high_bpm"] = data["hr_high_bpm"]
             boundaries["hr_source"] = "watch"
-        if (
-            "hr_low_bpm" in data
-            and "hr_high_bpm" not in boundaries
-            and "hr_low_bpm" not in boundaries
-        ):
+        if "hr_low_bpm" in data and "hr_source" not in boundaries:
             boundaries["hr_low_bpm"] = data["hr_low_bpm"]
             boundaries["hr_source"] = "account"
         if "power_high_watts" in data and "power_high_watts" not in boundaries:

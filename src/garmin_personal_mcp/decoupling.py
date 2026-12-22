@@ -1,9 +1,9 @@
 from statistics import fmean
 
+from .laps import pace_s_per_km
 from .timeline import Timeline
 
 MIN_STEADY_S = 1200
-NO_OUTPUT = "power or speed"
 
 
 def paired_samples(
@@ -22,7 +22,7 @@ def paired_samples(
 
 def select_channel(
     timeline: Timeline, skip_s: int, *, prefer_power: bool = True
-) -> tuple[str, list[tuple[float, float]]]:
+) -> tuple[str | None, list[tuple[float, float]]]:
     channels = ("power", "speed")
     if not prefer_power:
         channels = ("speed", "power")
@@ -33,7 +33,7 @@ def select_channel(
     for channel, pairs in candidates:
         if any(value for value, _ in pairs):
             return channel, pairs
-    return NO_OUTPUT, []
+    return None, []
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
@@ -45,7 +45,7 @@ def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
         speed = round(output, 3)
         summary = {"avg_speed_mps": speed, "avg_hr": round(heart_rate)}
         if speed:
-            summary["avg_pace_s_per_km"] = round(1000 / speed, 1)
+            summary["avg_pace_s_per_km"] = pace_s_per_km(speed)
     return summary, output / heart_rate
 
 
@@ -53,7 +53,7 @@ def aerobic_decoupling(
     timeline: Timeline, skip_s: int = 0, *, prefer_power: bool = True
 ) -> dict:
     channel, pairs = select_channel(timeline, skip_s, prefer_power=prefer_power)
-    if not pairs and channel == NO_OUTPUT:
+    if channel is None:
         return {
             "not_computed": "The file has no power or speed samples with heart "
             "rate, so decoupling can't be computed."

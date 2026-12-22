@@ -1,6 +1,7 @@
 from itertools import accumulate
 
 from .fit import iso_time
+from .laps import pace_s_per_km
 from .timeline import Timeline
 
 DURATIONS_S = (5, 60, 300, 1200, 3600)
@@ -101,34 +102,38 @@ def efforts_of(timeline: Timeline, channel: str) -> list[tuple[int, float, str]]
     return found
 
 
+def power_effort(average: float) -> dict:
+    return {"avg_power": round(average)}
+
+
+def pace_effort(average: float) -> dict:
+    return {
+        "avg_speed_mps": round(average, 3),
+        "avg_pace_s_per_km": pace_s_per_km(average),
+    }
+
+
+def heart_rate_effort(average: float) -> dict:
+    return {"avg_hr": round(average)}
+
+
+EFFORT_KINDS = (
+    ("power", "power", power_effort),
+    ("pace", "speed", pace_effort),
+    ("heart_rate", "heart_rate", heart_rate_effort),
+)
+
+
 def best_efforts(timeline: Timeline, *, include_distances: bool = True) -> dict:
     result = {}
-    power = [
-        {"duration_s": duration, "avg_power": round(average), "start_time": start}
-        for duration, average, start in efforts_of(timeline, "power")
-        if average > 0
-    ]
-    if power:
-        result["power"] = power
-    speed = [
-        {
-            "duration_s": duration,
-            "avg_speed_mps": round(average, 3),
-            "avg_pace_s_per_km": round(1000 / average, 1),
-            "start_time": start,
-        }
-        for duration, average, start in efforts_of(timeline, "speed")
-        if average > 0
-    ]
-    if speed:
-        result["pace"] = speed
-    heart_rate = [
-        {"duration_s": duration, "avg_hr": round(average), "start_time": start}
-        for duration, average, start in efforts_of(timeline, "heart_rate")
-        if average > 0
-    ]
-    if heart_rate:
-        result["heart_rate"] = heart_rate
+    for key, channel, values_of in EFFORT_KINDS:
+        found = [
+            {"duration_s": duration, **values_of(average), "start_time": start}
+            for duration, average, start in efforts_of(timeline, channel)
+            if average > 0
+        ]
+        if found:
+            result[key] = found
     if include_distances:
         distances = fastest_distances(timeline)
         if distances:
