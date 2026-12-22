@@ -1,6 +1,7 @@
+import datetime
 import math
 import struct
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 FIT_SIGNATURE = b".FIT"
@@ -11,6 +12,12 @@ DEVELOPER_DATA = 0x20
 BIG_ENDIAN = 1
 BASE_TYPE_NUMBER = 0x1F
 TIMESTAMP = 253
+SESSION_MESSAGE = 18
+LAP_MESSAGE = 19
+RECORD_MESSAGE = 20
+EVENT_MESSAGE = 21
+TIME_IN_ZONE_MESSAGE = 216
+EPOCH = datetime.datetime(1989, 12, 31, tzinfo=datetime.UTC)
 
 BASE_TYPES = {
     0: ("B", 0xFF),
@@ -31,11 +38,16 @@ BASE_TYPES = {
     16: ("Q", 0),
 }
 
-FieldValues = dict[int, int | float]
+Value = int | float
+FieldValues = dict[int, Value | tuple[Value | None, ...]]
 
 
 class FitDecodeError(ValueError):
     pass
+
+
+def iso_time(timestamp: float) -> str:
+    return (EPOCH + datetime.timedelta(seconds=timestamp)).isoformat()
 
 
 @dataclass(frozen=True)
@@ -51,13 +63,25 @@ class Definition:
 
 
 def messages(data: bytes, global_number: int) -> Iterator[FieldValues]:
+    return iter(read_messages(data, (global_number,))[global_number])
+
+
+def read_messages(
+    data: bytes, global_numbers: Collection[int]
+) -> dict[int, list[FieldValues]]:
+    wanted = set(global_numbers)
+    grouped: dict[int, list[FieldValues]] = {number: [] for number in wanted}
     try:
-        yield from _all_files(data, global_number)
+        for number, values in _all_files(data, wanted):
+            grouped[number].append(values)
     except (IndexError, struct.error) as exc:
         raise FitDecodeError("the file ends in the middle of a message") from exc
+    return grouped
 
 
-def _all_files(data: bytes, global_number: int) -> Iterator[FieldValues]:
+def _all_files(
+    data: bytes, global_numbers: set[int]
+) -> Iterator[tuple[int, FieldValues]]:
     offset = 0
     while offset < len(data):
         if data[offset + 8 : offset + 12] != FIT_SIGNATURE:
@@ -68,13 +92,13 @@ def _all_files(data: bytes, global_number: int) -> Iterator[FieldValues]:
         data_size = struct.unpack_from("<I", data, offset + 4)[0]
         start = offset + header_size
         end = start + data_size
-        yield from _records(data, start, end, global_number)
+        yield from _records(data, start, end, global_numbers)
         offset = end + FILE_CRC_SIZE
 
 
 def _records(
-    data: bytes, position: int, end: int, global_number: int
-) -> Iterator[FieldValues]:
+    data: bytes, position: int, end: int, global_numbers: set[int]
+) -> Iterator[tuple[int, FieldValues]]:
     definitions: dict[int, Definition] = {}
     last_timestamp = None
     while position < end:
@@ -101,11 +125,11 @@ def _records(
             timestamp = _expand(last_timestamp, time_offset)
         if timestamp is not None:
             last_timestamp = timestamp
-        if definition.global_number == global_number:
+        if definition.global_number in global_numbers:
             values = _values(data, position, definition)
             if timestamp is not None:
                 values.setdefault(TIMESTAMP, timestamp)
-            yield values
+            yield definition.global_number, values
         position += definition.size
 
 
@@ -113,7 +137,10 @@ def _timestamp(data: bytes, position: int, definition: Definition) -> int | None
     for number, size, base_type in definition.fields:
         if number == TIMESTAMP:
             raw = data[position : position + size]
-            return _decode(raw, base_type, definition.byte_order)
+            value = _decode(raw, base_type, definition.byte_order)
+            if isinstance(value, int):
+                return value
+            return None
         position += size
     return None
 
@@ -162,14 +189,29 @@ def _values(data: bytes, position: int, definition: Definition) -> FieldValues:
     return values
 
 
-def _decode(raw: bytes, base_type: int, byte_order: str) -> int | float | None:
+def _decode(
+    raw: bytes, base_type: int, byte_order: str
+) -> Value | tuple[Value | None, ...] | None:
     layout = BASE_TYPES.get(base_type & BASE_TYPE_NUMBER)
     if layout is None:
         return None
     code, invalid = layout
-    if len(raw) != struct.calcsize(code):
+    size = struct.calcsize(code)
+    if len(raw) == size:
+        return _valid(struct.unpack(byte_order + code, raw)[0], invalid)
+    if not raw or len(raw) % size:
         return None
-    value = struct.unpack(byte_order + code, raw)[0]
+    count = len(raw) // size
+    values = tuple(
+        _valid(value, invalid)
+        for value in struct.unpack(f"{byte_order}{count}{code}", raw)
+    )
+    if all(value is None for value in values):
+        return None
+    return values
+
+
+def _valid(value: Value, invalid: int | None) -> Value | None:
     if value == invalid or (isinstance(value, float) and math.isnan(value)):
         return None
     return value

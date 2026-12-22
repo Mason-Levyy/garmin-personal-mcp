@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 
 from garmin_personal_api import (
     GarminPersonalApiClient,
@@ -24,6 +25,18 @@ KEY_REJECTED_STATUSES = {400, 401, 403}
 
 class ApiKeyError(RuntimeError):
     pass
+
+
+def read_or_error(read: Callable, client) -> tuple[Any, str | None]:
+    """Garmin answers 4xx for data that doesn't exist (yet), so callers that
+    compose several reads keep the rest. A 401 still propagates so call can
+    retry with a fresh token."""
+    try:
+        return read(client), None
+    except HttpError as exc:
+        if exc.status_code == UNAUTHORIZED:
+            raise
+        return None, str(exc)
 
 
 def bearer_token(

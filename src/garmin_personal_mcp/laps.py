@@ -1,20 +1,14 @@
 import bisect
-import datetime
 import io
 import zipfile
 import zlib
 
 from . import activities, fit
 
-LAP_MESSAGE = 19
-SESSION_MESSAGE = 18
 SESSION_SPORT = 5
 SESSION_SUB_SPORT = 6
-RECORD_MESSAGE = 20
-TIMESTAMP = 253
 RECORD_HEART_RATE = 3
 END_HR_MAX_GAP_S = 10
-FIT_EPOCH = datetime.datetime(1989, 12, 31, tzinfo=datetime.UTC)
 
 LAP_FIELDS = (
     (7, "elapsed_time_s", 1000),
@@ -161,25 +155,70 @@ class LapsError(ValueError):
 def get_activity_laps(client, activity_id: int, sport: str | None = None) -> list[dict]:
     data = fit_file(client, activity_id)
     try:
-        samples = heart_rate_samples(data)
-        sessions = session_sports(data)
-        rows = [
-            lap_row(number, message, samples, sessions)
-            for number, message in enumerate(fit.messages(data, LAP_MESSAGE), start=1)
-        ]
+        rows = lap_rows(data)
     except fit.FitDecodeError as exc:
-        raise LapsError(
-            f"Couldn't read the FIT file of activity {activity_id}: {exc}. "
-            "garmin_download_activity saves the original file if you want to "
-            "inspect it."
-        ) from exc
+        raise unreadable(activity_id, exc) from exc
     if sport is None:
         return rows
     return laps_of_sport(rows, sport, activity_id)
 
 
+def lap_rows(data: bytes) -> list[dict]:
+    by_type = fit.read_messages(
+        data, (fit.LAP_MESSAGE, fit.SESSION_MESSAGE, fit.RECORD_MESSAGE)
+    )
+    return lap_rows_from(
+        by_type[fit.LAP_MESSAGE],
+        by_type[fit.SESSION_MESSAGE],
+        by_type[fit.RECORD_MESSAGE],
+    )
+
+
+def lap_rows_from(
+    lap_messages: list[fit.FieldValues],
+    session_messages: list[fit.FieldValues],
+    record_messages: list[fit.FieldValues] | None = None,
+) -> list[dict]:
+    samples: list[tuple[int, int]] = []
+    if record_messages is not None:
+        samples = heart_rate_samples(record_messages)
+    sessions = session_sports(session_messages)
+    return [
+        lap_row(number, message, samples, sessions)
+        for number, message in enumerate(lap_messages, start=1)
+    ]
+
+
+def unreadable(activity_id: int, exc: fit.FitDecodeError) -> LapsError:
+    return LapsError(
+        f"Couldn't read the FIT file of activity {activity_id}: {exc}. "
+        "garmin_download_activity saves the original file if you want to "
+        "inspect it."
+    )
+
+
+def sports_of(rows: list[dict]) -> list:
+    return sorted({row["sport"] for row in rows if "sport" in row})
+
+
+def require_single_sport(rows: list[dict], activity_id: int) -> None:
+    sports = sports_of(rows)
+    if len(sports) <= 1:
+        return
+    non_transition = [name for name in sports if name != "transition"]
+    example = sports[0]
+    if non_transition:
+        example = non_transition[0]
+    raise LapsError(
+        f"Activity {activity_id} is a multisport file with laps from "
+        f"{', '.join(str(name) for name in sports)}. Analyzing all legs "
+        f"together mixes their metrics; pass sport='{example}' (or another "
+        "leg's sport) to analyze one leg."
+    )
+
+
 def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
-    sports = sorted({row["sport"] for row in rows if "sport" in row})
+    sports = sports_of(rows)
     if not sports:
         return rows
     kept = [row for row in rows if row.get("sport") == sport]
@@ -198,7 +237,7 @@ def fit_file(client, activity_id: int) -> bytes:
     if not fit_names:
         raise LapsError(
             f"Activity {activity_id} has no FIT file (its download holds "
-            f"{', '.join(files) or 'nothing'}), so it has no laps to read. "
+            f"{', '.join(files) or 'nothing'}), so it can't be read. "
             "Activities uploaded as GPX or TCX are stored that way."
         )
     try:
@@ -207,22 +246,26 @@ def fit_file(client, activity_id: int) -> bytes:
     except (zipfile.BadZipFile, zlib.error) as exc:
         raise LapsError(
             f"Garmin's file for activity {activity_id} is damaged ({exc}), "
-            "so its laps can't be read. Try again later."
+            "so it can't be read. Try again later."
         ) from exc
 
 
-def heart_rate_samples(data: bytes) -> list[tuple[int, int]]:
+def heart_rate_samples(
+    record_messages: list[fit.FieldValues],
+) -> list[tuple[int, int]]:
     samples = [
-        (record[TIMESTAMP], record[RECORD_HEART_RATE])
-        for record in fit.messages(data, RECORD_MESSAGE)
-        if TIMESTAMP in record and RECORD_HEART_RATE in record
+        (record[fit.TIMESTAMP], record[RECORD_HEART_RATE])
+        for record in record_messages
+        if fit.TIMESTAMP in record and RECORD_HEART_RATE in record
     ]
     return sorted(samples)
 
 
-def session_sports(data: bytes) -> list[tuple[float, float, dict]]:
+def session_sports(
+    session_messages: list[fit.FieldValues],
+) -> list[tuple[float, float, dict]]:
     sessions = []
-    for session in fit.messages(data, SESSION_MESSAGE):
+    for session in session_messages:
         if START_TIME not in session:
             continue
         start = session[START_TIME]
@@ -285,8 +328,7 @@ def lap_row(
 ) -> dict:
     row: dict = {"lap": number}
     if START_TIME in message:
-        start = FIT_EPOCH + datetime.timedelta(seconds=message[START_TIME])
-        row["start_time"] = start.isoformat()
+        row["start_time"] = fit.iso_time(message[START_TIME])
     for field, name, names in ENUM_FIELDS:
         if field in message:
             row[name] = enum_name(name, names, message[field])
@@ -305,5 +347,9 @@ def lap_row(
         if heart_rate is not None:
             row["end_hr"] = heart_rate
     if row.get("avg_speed_mps"):
-        row["avg_pace_s_per_km"] = round(1000 / row["avg_speed_mps"], 1)
+        row["avg_pace_s_per_km"] = pace_s_per_km(row["avg_speed_mps"])
     return row
+
+
+def pace_s_per_km(speed_mps: float) -> float:
+    return round(1000 / speed_mps, 1)

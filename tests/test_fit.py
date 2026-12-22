@@ -86,9 +86,19 @@ def test_leaves_out_fields_holding_the_invalid_value():
     assert 120 not in lap
 
 
-def test_leaves_out_arrays():
+def test_reads_arrays_as_tuples_with_invalid_entries_as_none():
+    layout = ((254, UINT16), (100, (6, 0x84, "HHH")))
+    data = fit_file(
+        definition(0, LAP, layout), b"\x00" + struct.pack("<HHHH", 3, 7, 0xFFFF, 8)
+    )
+    assert laps(data) == [{254: 3, 100: (7, None, 8)}]
+
+
+def test_leaves_out_arrays_with_no_valid_entry():
     layout = ((254, UINT16), (100, (4, 0x84, "HH")))
-    data = fit_file(definition(0, LAP, layout), b"\x00" + struct.pack("<HHH", 3, 7, 8))
+    data = fit_file(
+        definition(0, LAP, layout), b"\x00" + struct.pack("<HHH", 3, 0xFFFF, 0xFFFF)
+    )
     assert laps(data) == [{254: 3}]
 
 
@@ -150,3 +160,26 @@ def test_compressed_timestamp_headers_count_from_a_timestamp_of_zero():
     )
     records = list(fit.messages(data, RECORD))
     assert [(r[253], r[3]) for r in records] == [(0, 120), (5, 121)]
+
+
+def test_read_messages_groups_multiple_types_in_one_pass():
+    data = fit_file(
+        definition(0, RECORD, RECORD_LAYOUT),
+        definition(1, LAP, LAP_LAYOUT),
+        message(0, RECORD_LAYOUT, {253: 1, 3: 120}),
+        message(1, LAP_LAYOUT, lap_values({254: 0})),
+        message(0, RECORD_LAYOUT, {253: 2, 3: 121}),
+    )
+    grouped = fit.read_messages(data, (RECORD, LAP))
+    assert [r[253] for r in grouped[RECORD]] == [1, 2]
+    assert [lap[254] for lap in grouped[LAP]] == [0]
+
+
+def test_ignores_array_typed_timestamp_field_without_crashing():
+    layout = ((253, (8, 0x86, "II")), (3, UINT8))
+    data = fit_file(
+        definition(0, RECORD, layout),
+        b"\x00" + struct.pack("<IIB", 100, 200, 130),
+    )
+    (rec,) = fit.messages(data, RECORD)
+    assert rec[3] == 130

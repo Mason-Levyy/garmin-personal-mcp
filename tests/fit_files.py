@@ -12,6 +12,16 @@ SESSION = 18
 SESSION_LAYOUT = ((2, UINT32), (7, UINT32), (5, ENUM), (6, ENUM))
 RECORD = 20
 RECORD_LAYOUT = ((253, UINT32), (3, UINT8))
+FULL_RECORD_LAYOUT = (
+    (253, UINT32),
+    (3, UINT8),
+    (7, UINT16),
+    (73, UINT32),
+    (5, UINT32),
+    (4, UINT8),
+    (78, UINT32),
+)
+TIME_IN_ZONE = 216
 
 LAP_LAYOUT = (
     (254, UINT16),
@@ -61,10 +71,27 @@ def message(
     if compressed:
         header = 0x80 | (local_type << 5)
     body = b"".join(
-        struct.pack(byte_order + code, values[number])
+        struct.pack(byte_order + code, *as_tuple(values[number]))
         for number, (_, _, code) in layout
     )
     return bytes([header]) + body + developer
+
+
+def as_tuple(value):
+    if isinstance(value, tuple):
+        return value
+    return (value,)
+
+
+def time_in_zone_layout(hr_zones, power_zones):
+    return (
+        (0, UINT16),
+        (1, UINT16),
+        (2, (4 * hr_zones, 0x86, f"{hr_zones}I")),
+        (6, (hr_zones, 0x02, f"{hr_zones}B")),
+        (5, (4 * power_zones, 0x86, f"{power_zones}I")),
+        (9, (2 * power_zones, 0x84, f"{power_zones}H")),
+    )
 
 
 def fit_file(*records):

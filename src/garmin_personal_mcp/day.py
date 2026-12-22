@@ -1,10 +1,8 @@
 import datetime
 from collections.abc import Callable
 
-from garmin_personal_api import HttpError
-
 from . import activities, daily_summary, hrv, sleep, wellness
-from .garmin_client import UNAUTHORIZED
+from .garmin_client import read_or_error
 
 DAY_ACTIVITY_LIMIT = 20
 
@@ -26,15 +24,10 @@ def day_sections(day: datetime.date) -> dict[str, Callable]:
 
 
 def get_day(client, day: datetime.date) -> dict:
-    """Garmin answers 4xx for data that doesn't exist yet (e.g. today's HRV
-    before you've slept), so one missing section shouldn't sink the rest. A 401
-    still propagates so garmin_client.call can retry with a fresh token."""
     record = {"date": day.isoformat()}
     for name, read in day_sections(day).items():
-        try:
-            record[name] = read(client)
-        except HttpError as exc:
-            if exc.status_code == UNAUTHORIZED:
-                raise
-            record[name] = {"error": str(exc)}
+        value, error = read_or_error(read, client)
+        if error is not None:
+            value = {"error": error}
+        record[name] = value
     return record

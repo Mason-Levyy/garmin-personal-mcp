@@ -4,6 +4,7 @@ import json
 import pytest
 from conftest import FakeClient, load_fixture
 from fit_files import LAP, LAP_LAYOUT, definition, fit_file, lap_values, message, zipped
+from mcp.server.mcpserver.exceptions import ToolError
 
 from garmin_personal_mcp import garmin_client, server
 
@@ -246,6 +247,7 @@ TOOL_REQUESTS = {
 }
 DOWNLOAD_TOOL = "garmin_download_activity"
 LAPS_TOOL = "garmin_get_activity_laps"
+ANALYZE_TOOL = "garmin_analyze_activity"
 RUNNING, CYCLING = 1, 2
 
 
@@ -264,7 +266,7 @@ def garmin(monkeypatch):
 
 def test_every_tool_has_a_request_case():
     names = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
-    assert names == {*TOOL_REQUESTS, DOWNLOAD_TOOL, LAPS_TOOL}
+    assert names == {*TOOL_REQUESTS, DOWNLOAD_TOOL, LAPS_TOOL, ANALYZE_TOOL}
 
 
 @pytest.mark.parametrize(("name", "case"), TOOL_REQUESTS.items())
@@ -321,3 +323,35 @@ def test_laps_reads_the_requested_activity_and_keeps_the_requested_sport(garmin)
     result = call_tool(LAPS_TOOL, {"activity_id": 123, "sport": "running"})
 
     assert [row["sport"] for row in result["results"]] == ["running"]
+
+
+def test_analyze_reads_the_requested_activity_and_adds_the_series(garmin):
+    garmin.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            message(0, LAP_LAYOUT, lap_values({25: RUNNING})),
+        ),
+    )
+
+    result = call_tool(
+        ANALYZE_TOOL, {"activity_id": 123, "sport": "running", "include_series": True}
+    )
+
+    assert result["timer_s"] == 0
+    assert result["series"] == []
+    assert "not_computed" in result["aerobic_decoupling"]
+
+
+def test_analyze_rejects_a_series_interval_below_one_second(garmin):
+    arguments = {"activity_id": 123, "series_interval_s": 0}
+    with pytest.raises(ToolError, match="at least 1 second"):
+        asyncio.run(server.mcp.call_tool(ANALYZE_TOOL, arguments))
+    assert garmin.calls == []
+
+
+def test_analyze_rejects_a_negative_decoupling_skip(garmin):
+    arguments = {"activity_id": 123, "decoupling_skip_s": -1}
+    with pytest.raises(ToolError, match="can't be negative"):
+        asyncio.run(server.mcp.call_tool(ANALYZE_TOOL, arguments))
+    assert garmin.calls == []
