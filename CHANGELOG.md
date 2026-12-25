@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Connection errors name the actual problem: an empty
+  `GARMIN_PERSONAL_API_KEY` hiding the saved key, a key pasted with a line
+  break, a proxy or captive portal answering in place of Garmin, or a fresh
+  token that is still refused. `auth` no longer says a key was rejected when
+  Garmin had an outage.
+- Errors from Garmin are cut to 500 characters, so a gateway's HTML
+  page no longer fills the model's context.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

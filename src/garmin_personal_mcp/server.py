@@ -112,11 +112,12 @@ def parse_range(
 
 def garmin_error_message(exc: GarminPersonalApiError) -> str:
     status = getattr(exc, "status_code", None)
+    text = garmin_client.error_text(exc)
     if status == TOO_MANY_REQUESTS:
-        return f"{exc}. Garmin is rate limiting requests; wait a minute and retry."
+        return f"{text}. Garmin is rate limiting requests; wait a minute and retry."
     if status is not None and status >= FIRST_SERVER_ERROR:
-        return f"{exc}. Garmin's servers had a problem; try again later."
-    return str(exc)
+        return f"{text}. Garmin's servers had a problem; try again later."
+    return text
 
 
 async def fetch(op: Callable[[Any], Any]) -> dict:

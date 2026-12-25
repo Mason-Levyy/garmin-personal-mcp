@@ -3,6 +3,7 @@ import sys
 
 import pytest
 import requests
+from conftest import http_error
 
 from garmin_personal_mcp import auth, config, garmin_client
 
@@ -99,6 +100,26 @@ def test_auth_warns_when_env_var_shadows_the_file(monkeypatch, garmin, capsys):
     paste(monkeypatch, "good-key")
     auth.run_auth_flow()
     assert "takes precedence" in capsys.readouterr().out
+
+
+def test_auth_warns_when_an_empty_env_var_shadows_the_file(monkeypatch, garmin, capsys):
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "")
+    paste(monkeypatch, "good-key")
+    auth.run_auth_flow()
+    assert "takes precedence" in capsys.readouterr().out
+
+
+def test_a_garmin_outage_is_not_blamed_on_the_key(monkeypatch, capsys):
+    def outage(api_key=None):
+        raise http_error(503)
+
+    monkeypatch.setattr(auth, "verify", outage)
+    paste(monkeypatch, "good-key")
+    assert auth.run_auth_flow() == 1
+    assert not config.key_file().exists()
+    output = capsys.readouterr().out
+    assert "HTTP 503" in output
+    assert "didn't accept" not in output
 
 
 def test_check_reports_connection(garmin, capsys):

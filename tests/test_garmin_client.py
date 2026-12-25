@@ -100,7 +100,43 @@ def test_missing_key_explains_how_to_fix(authenticator, monkeypatch):
     assert "--api-key" not in str(error.value)
 
 
-def test_unusable_token_explains_how_to_fix(authenticator):
+def test_a_reply_without_a_token_is_not_blamed_on_the_key(authenticator):
     authenticator.failure = GarminPersonalApiError("not a JWT")
-    with pytest.raises(garmin_client.ApiKeyError, match="not a JWT"):
+    with pytest.raises(GarminPersonalApiError, match="not a JWT.*captive portal"):
         garmin_client.call(lambda c: None)
+
+
+def test_a_401_that_survives_a_fresh_token_explains_how_to_fix(authenticator):
+    def op(client):
+        raise http_error(401)
+
+    with pytest.raises(garmin_client.ApiKeyError, match="HTTP 401.*mcp auth"):
+        garmin_client.call(op)
+    assert len(authenticator.requests) == 2
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_env_var_is_named_as_the_problem(authenticator, monkeypatch, value):
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", value)
+    with pytest.raises(garmin_client.ApiKeyError, match="set but empty"):
+        garmin_client.call(lambda c: None)
+
+
+def test_a_key_with_a_line_break_is_rejected_without_showing_it(
+    authenticator, monkeypatch
+):
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "first-half\nsecond-half")
+    with pytest.raises(garmin_client.ApiKeyError, match="line break") as error:
+        garmin_client.call(lambda c: None)
+    assert "half" not in str(error.value)
+    assert authenticator.requests == []
+
+
+def test_long_error_bodies_are_truncated():
+    error = HttpError(
+        status_code=503, method="GET", url="/fake", response_text="<p>" * 50_000
+    )
+    text = garmin_client.error_text(error)
+    assert text.startswith("GET /fake returned HTTP 503")
+    assert text.endswith("(truncated)")
+    assert len(text) < 600

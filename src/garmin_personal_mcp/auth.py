@@ -46,8 +46,14 @@ def run_auth_flow() -> int:
         return 1
     try:
         verify(key)
-    except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
+    except garmin_client.ApiKeyError as exc:
         print(f"Garmin didn't accept that key, so it wasn't saved: {exc}")
+        return 1
+    except GarminPersonalApiError as exc:
+        print(
+            "Garmin couldn't check the key, so it wasn't saved: "
+            f"{garmin_client.error_text(exc)}"
+        )
         return 1
     # Must come before OSError, which requests' JSONDecodeError subclasses.
     except requests.JSONDecodeError:
@@ -66,7 +72,7 @@ def run_auth_flow() -> int:
         return 1
     path = save_key(key)
     print(f"Connected to Garmin Connect. Key saved to {path} (owner-only permissions).")
-    if os.environ.get(config.KEY_ENV_VAR):
+    if os.environ.get(config.KEY_ENV_VAR) is not None:
         print(
             f"Note: {config.KEY_ENV_VAR} is set and takes precedence over the "
             "saved key; unset it to use the new one."
@@ -77,8 +83,11 @@ def run_auth_flow() -> int:
 def run_check() -> int:
     try:
         verify()
-    except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
+    except garmin_client.ApiKeyError as exc:
         print(f"Not connected: {exc}")
+        return 1
+    except GarminPersonalApiError as exc:
+        print(f"Not connected: {garmin_client.error_text(exc)}")
         return 1
     except requests.JSONDecodeError:
         print(f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}")
