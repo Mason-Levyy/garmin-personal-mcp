@@ -43,7 +43,7 @@
         },
         {
           "name": "GARMIN_MCP_TOOLS",
-          "description": "Tool groups to offer, separated by commas: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
+          "description": "Tool groups or tool names to offer, separated by commas. Groups: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
           "isRequired": false,
           "format": "string"
         }
@@ -71,7 +71,7 @@
         },
         {
           "name": "GARMIN_MCP_TOOLS",
-          "description": "Tool groups to offer, separated by commas: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
+          "description": "Tool groups or tool names to offer, separated by commas. Groups: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
           "isRequired": false,
           "format": "string"
         }

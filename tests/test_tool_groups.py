@@ -24,7 +24,7 @@ def test_groups_and_tool_names_combine():
 
 
 def test_an_unknown_name_stops_startup_and_lists_the_groups(monkeypatch, capsys):
-    monkeypatch.setenv("GARMIN_MCP_TOOLS", "sleep,slep")
+    monkeypatch.setenv("GARMIN_MCP_TOOLS", "sleep,slep,slep")
     monkeypatch.setattr(sys, "argv", ["garmin-personal-mcp"])
     with pytest.raises(SystemExit) as exit_info:
         cli.main()

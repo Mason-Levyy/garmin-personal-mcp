@@ -161,6 +161,7 @@ services:
     command: ["--http", "--host", "0.0.0.0"]
     environment:
       - GARMIN_PERSONAL_API_KEY
+      - GARMIN_MCP_TOOLS
       - TZ
     ports:
       - "127.0.0.1:8491:8491"
@@ -349,7 +350,9 @@ comma-separated list of groups, tool names, or both, then restart the server:
 | `profile` | `garmin_get_profile`, `garmin_get_heart_rate_zones`, `garmin_get_vo2_max`, `garmin_get_fitness_age` |
 | `cycle` | `garmin_get_menstrual_cycle`, `garmin_get_menstrual_day` |
 
-With Docker Compose, add `- GARMIN_MCP_TOOLS=common` under `environment`.
+With Docker Compose, set it in `.env`, for example `GARMIN_MCP_TOOLS=common`. If
+your `compose.yaml` is from 0.6.0 or earlier, also add `- GARMIN_MCP_TOOLS`
+under `environment`.
 
 ## Remote / HTTP mode
 

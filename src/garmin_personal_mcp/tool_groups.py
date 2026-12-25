@@ -70,7 +70,7 @@ def selected_tools(selection: str) -> frozenset[str]:
     if unknown:
         raise ToolSelectionError(
             f"{config.TOOLS_ENV_VAR} has no group or tool named "
-            f"{', '.join(unknown)}. Separate names with commas, using these groups: "
+            f"{', '.join(dict.fromkeys(unknown))}. Separate names with commas, using these groups: "
             f"{', '.join(GROUPS)}; or full tool names such as garmin_get_weight. "
             "Unset it to offer every tool."
         )
