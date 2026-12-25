@@ -390,8 +390,7 @@ program.
   `garmin_analyze_activity` read the activity's FIT file in memory. The
   analysis also fetches your account's heart rate zones when the laps it
   covers have heart rate samples but no usable zones from the watch.
-- Ranges longer than an endpoint's documented maximum are fetched in
-  consecutive windows and concatenated.
+- Ranges longer than an endpoint accepts are fetched in consecutive windows and concatenated.
 - Bulky per-minute sample arrays are dropped by default to keep responses
   readable for a model; `include_samples` or `chunks` bring them back.
 
