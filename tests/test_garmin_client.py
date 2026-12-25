@@ -230,3 +230,12 @@ def test_network_errors_pass_through(authenticator, failure):
     authenticator.failure = failure
     with pytest.raises(type(failure)):
         garmin_client.call(lambda c: None)
+
+
+def test_a_web_page_401_on_a_data_request_points_at_the_proxy():
+    error = HttpError(
+        status_code=401, method="GET", url="/fake", response_text="<html>sign in"
+    )
+    message = garmin_client.explain(error)
+    assert "proxy or firewall" in message
+    assert "accepted the key" not in message

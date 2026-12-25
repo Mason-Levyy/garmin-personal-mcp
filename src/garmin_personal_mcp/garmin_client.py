@@ -23,6 +23,10 @@ NOT_JSON_HINT = (
     "Try again later; a Garmin maintenance page, or a proxy or captive portal "
     "in between, can cause this."
 )
+WEB_PAGE_HINT = (
+    "The reply was a web page, so a proxy or firewall may have answered instead "
+    "of Garmin; check that first."
+)
 UNAUTHORIZED = 401
 TOO_MANY_REQUESTS = 429
 FIRST_SERVER_ERROR = 500
@@ -58,10 +62,16 @@ def is_network_error(exc: OSError) -> bool:
     return isinstance(exc, network) or exc.errno is None
 
 
+def is_web_page(exc: HttpError) -> bool:
+    return exc.response_text.lstrip().startswith("<")
+
+
 def explain(exc: GarminPersonalApiError) -> str:
     text = error_text(exc)
     status = getattr(exc, "status_code", None)
     if status == UNAUTHORIZED:
+        if is_web_page(exc):
+            return f"{text}. {WEB_PAGE_HINT}"
         return (
             f"{text}. Garmin accepted the key but refused this request, even with "
             "a new token; try again later. If it keeps happening, create a new "
@@ -139,11 +149,8 @@ def bearer_token(
             f"Garmin rejected the Personal API key (HTTP {exc.status_code}); it "
             f"may have expired or been deleted. {RECONNECT_HINT}"
         )
-        if exc.response_text.lstrip().startswith("<"):
-            message += (
-                " The reply was a web page, so a proxy or firewall may have "
-                "answered instead of Garmin; check that first."
-            )
+        if is_web_page(exc):
+            message += f" {WEB_PAGE_HINT}"
         raise ApiKeyError(message) from exc
     except GarminPersonalApiError as exc:
         raise TokenResponseError(f"{exc} {NOT_JSON_HINT}") from exc

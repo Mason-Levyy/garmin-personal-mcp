@@ -78,7 +78,8 @@ def run_auth_flow() -> int:
     except OSError as exc:
         print(
             f"Garmin accepted the key, but saving it to {config.key_file()} failed: "
-            f"{exc.strerror}. Check the permissions of that file and its folder."
+            f"{exc.strerror}. Check the free disk space and the permissions "
+            "of that file and its folder."
         )
         return 1
     print(f"Connected to Garmin Connect. Key saved to {path} (owner-only permissions).")
