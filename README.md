@@ -237,8 +237,8 @@ docker compose up -d
 In your MCP client, add a **Streamable HTTP** server with the URL
 `http://127.0.0.1:8491/mcp`.
 
-The server only accepts requests addressed to `127.0.0.1`, `localhost` or
-`[::1]`, and it has no authentication. To reach it from another machine, keep the port on
+The server only accepts requests addressed to `127.0.0.1` or `localhost`,
+and it has no authentication. To reach it from another machine, keep the port on
 `127.0.0.1`, put an authenticating proxy or tailnet in front (see
 [Remote / HTTP mode](#remote--http-mode)), and add the hostname clients use to
 `command`:
@@ -330,7 +330,8 @@ The default transport is stdio. For network clients:
 garmin-personal-mcp --http --host 127.0.0.1 --port 8491
 ```
 
-This serves streamable HTTP at `/mcp`. **There is no built-in authentication.
+This serves streamable HTTP at `/mcp` and accepts requests addressed to
+`127.0.0.1`, `localhost`, or `[::1]` (bind with `--host ::1`). **There is no built-in authentication.
 Never expose it to the internet.** Bind to localhost and front it with
 something that authenticates for you: a VPN or tailnet (e.g. `tailscale
 serve`), an authenticating reverse proxy, or an OAuth-aware MCP gateway. Behind
