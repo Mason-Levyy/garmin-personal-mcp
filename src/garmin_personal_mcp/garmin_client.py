@@ -23,6 +23,8 @@ NOT_JSON_HINT = (
     "in between, can cause this."
 )
 UNAUTHORIZED = 401
+TOO_MANY_REQUESTS = 429
+FIRST_SERVER_ERROR = 500
 KEY_REJECTED_STATUSES = {400, 401, 403}
 MAX_ERROR_CHARS = 500
 
@@ -44,6 +46,22 @@ def error_text(exc: GarminPersonalApiError) -> str:
     return f"{text[:MAX_ERROR_CHARS]}... (truncated)"
 
 
+def explain(exc: GarminPersonalApiError) -> str:
+    text = error_text(exc)
+    status = getattr(exc, "status_code", None)
+    if status == UNAUTHORIZED:
+        return (
+            f"{text}. Garmin accepted the key but refused this request, even with "
+            "a new token; try again later. If it keeps happening, create a new "
+            f"key at {KEY_PAGE}."
+        )
+    if status == TOO_MANY_REQUESTS:
+        return f"{text}. Garmin is rate limiting requests; wait a minute and retry."
+    if status is not None and status >= FIRST_SERVER_ERROR:
+        return f"{text}. Garmin's servers had a problem; try again later."
+    return text
+
+
 def read_or_error(read: Callable, client) -> tuple[Any, str | None]:
     """Garmin answers 4xx for data that doesn't exist (yet), so callers that
     compose several reads keep the rest. A 401 still propagates so call can
@@ -57,11 +75,11 @@ def read_or_error(read: Callable, client) -> tuple[Any, str | None]:
 
 
 def usable_key(api_key: str | None) -> str:
+    from_env = api_key is None and config.KEY_ENV_VAR in os.environ
     try:
         key = resolve_api_key(api_key)
     except GarminPersonalApiError as exc:
-        env_key = os.environ.get(config.KEY_ENV_VAR)
-        if api_key is None and env_key is not None and not env_key.strip():
+        if from_env and not os.environ[config.KEY_ENV_VAR].strip():
             raise ApiKeyError(
                 f"{config.KEY_ENV_VAR} is set but empty, and it takes precedence "
                 "over a saved key. Unset it to use the saved key, or set it to "
@@ -70,12 +88,15 @@ def usable_key(api_key: str | None) -> str:
         raise ApiKeyError(
             f"No usable Garmin Personal API key was found. {RECONNECT_HINT}"
         ) from exc
-    # requests refuses a header with a line break, which would otherwise be
-    # reported as a connection problem.
-    if len(key.splitlines()) > 1:
+    # The key travels in an HTTP header, which can't hold these: a line break
+    # would be reported as a connection problem, and a curly quote would crash.
+    if not (key.isascii() and key.isprintable()):
+        where = "Copy it again and run `garmin-personal-mcp auth`."
+        if from_env:
+            where = f"Copy it again into {config.KEY_ENV_VAR}, where it was read from."
         raise ApiKeyError(
-            "The Garmin Personal API key contains a line break; copy it again "
-            f"as a single line. {RECONNECT_HINT}"
+            "The Garmin Personal API key contains a line break or a special "
+            f"character, such as a curly quote or an invisible space. {where}"
         )
     return key
 
@@ -92,10 +113,16 @@ def bearer_token(
     except HttpError as exc:
         if exc.status_code not in KEY_REJECTED_STATUSES:
             raise
-        raise ApiKeyError(
+        message = (
             f"Garmin rejected the Personal API key (HTTP {exc.status_code}); it "
             f"may have expired or been deleted. {RECONNECT_HINT}"
-        ) from exc
+        )
+        if exc.response_text.lstrip().startswith("<"):
+            message += (
+                " The reply was a web page, so a proxy or firewall may have "
+                "answered instead of Garmin; check that first."
+            )
+        raise ApiKeyError(message) from exc
     except GarminPersonalApiError as exc:
         raise TokenResponseError(f"{exc} {NOT_JSON_HINT}") from exc
     return token.access_token
@@ -117,12 +144,4 @@ def call[T](
         except HttpError as exc:
             if exc.status_code != UNAUTHORIZED:
                 raise
-        try:
-            return run(op, bearer_token(authenticator, api_key, force_refresh=True))
-        except HttpError as exc:
-            if exc.status_code != UNAUTHORIZED:
-                raise
-            raise ApiKeyError(
-                f"{error_text(exc)}. Garmin refused a freshly issued token too, so "
-                f"the key may have been deleted. {RECONNECT_HINT}"
-            ) from exc
+        return run(op, bearer_token(authenticator, api_key, force_refresh=True))

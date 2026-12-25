@@ -52,7 +52,7 @@ def run_auth_flow() -> int:
     except GarminPersonalApiError as exc:
         print(
             "Garmin couldn't check the key, so it wasn't saved: "
-            f"{garmin_client.error_text(exc)}"
+            f"{garmin_client.explain(exc)}"
         )
         return 1
     # Must come before OSError, which requests' JSONDecodeError subclasses.
@@ -87,7 +87,7 @@ def run_check() -> int:
         print(f"Not connected: {exc}")
         return 1
     except GarminPersonalApiError as exc:
-        print(f"Not connected: {garmin_client.error_text(exc)}")
+        print(f"Not connected: {garmin_client.explain(exc)}")
         return 1
     except requests.JSONDecodeError:
         print(f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}")

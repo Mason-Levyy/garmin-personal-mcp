@@ -4,7 +4,7 @@ import pytest
 from conftest import http_error
 from garmin_personal_api import GarminPersonalApiError, HttpError
 
-from garmin_personal_mcp import garmin_client
+from garmin_personal_mcp import auth, garmin_client
 
 
 @dataclass
@@ -110,25 +110,49 @@ def test_a_401_that_survives_a_fresh_token_explains_how_to_fix(authenticator):
     def op(client):
         raise http_error(401)
 
-    with pytest.raises(garmin_client.ApiKeyError, match="HTTP 401.*mcp auth"):
+    with pytest.raises(HttpError) as error:
         garmin_client.call(op)
     assert len(authenticator.requests) == 2
+    message = garmin_client.explain(error.value)
+    assert "accepted the key but refused this request" in message
+    assert "try again later" in message
+
+
+def test_a_web_page_rejecting_the_key_points_at_the_proxy(authenticator):
+    authenticator.failure = HttpError(
+        status_code=403, method="POST", url="/fake", response_text="<html>blocked"
+    )
+    with pytest.raises(garmin_client.ApiKeyError, match="proxy or firewall"):
+        garmin_client.call(lambda c: None)
 
 
 @pytest.mark.parametrize("value", ["", "  "])
-def test_an_empty_env_var_is_named_as_the_problem(authenticator, monkeypatch, value):
+def test_an_empty_env_var_hiding_a_saved_key_is_named(
+    authenticator, monkeypatch, value
+):
+    auth.save_key("saved-key")
     monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", value)
     with pytest.raises(garmin_client.ApiKeyError, match="set but empty"):
         garmin_client.call(lambda c: None)
+    assert authenticator.requests == []
 
 
-def test_a_key_with_a_line_break_is_rejected_without_showing_it(
-    authenticator, monkeypatch
+@pytest.mark.parametrize("separator", ["\n", "\u201d", "\u200b"])
+def test_a_key_that_cannot_go_in_a_header_is_rejected_without_showing_it(
+    authenticator, monkeypatch, separator
 ):
-    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "first-half\nsecond-half")
-    with pytest.raises(garmin_client.ApiKeyError, match="line break") as error:
+    key = f"first-half{separator}second-half"
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", key)
+    with pytest.raises(garmin_client.ApiKeyError, match="special character") as env:
         garmin_client.call(lambda c: None)
-    assert "half" not in str(error.value)
+    assert "GARMIN_PERSONAL_API_KEY" in str(env.value)
+
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    auth.save_key(key)
+    with pytest.raises(garmin_client.ApiKeyError, match="mcp auth") as saved:
+        garmin_client.call(lambda c: None)
+
+    assert "half" not in str(env.value) + str(saved.value)
     assert authenticator.requests == []
 
 

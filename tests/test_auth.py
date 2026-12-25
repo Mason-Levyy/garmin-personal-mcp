@@ -119,6 +119,7 @@ def test_a_garmin_outage_is_not_blamed_on_the_key(monkeypatch, capsys):
     assert not config.key_file().exists()
     output = capsys.readouterr().out
     assert "HTTP 503" in output
+    assert "try again later" in output
     assert "didn't accept" not in output
 
 
