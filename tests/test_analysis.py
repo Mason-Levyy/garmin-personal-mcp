@@ -674,35 +674,83 @@ def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
     assert stops == [START + 200]
 
 
-def test_legs_of_one_sport_are_not_joined_across_the_leg_between_them(client):
-    running, cycling = 1, 2
-    leg_seconds = 200
-    samples = [
-        record(t, hr=150, speed=3000, distance=t * 300) for t in range(3 * leg_seconds)
+RUNNING, CYCLING, TRANSITION = 1, 2, 3
+
+
+def multisport_file(samples, legs):
+    """Legs are (start, seconds, sport), with the timer running throughout."""
+    lap_list = [
+        lap_values({254: i, 2: START + start, 7: round(seconds * 1000), 25: sport})
+        for i, (start, seconds, sport) in enumerate(legs)
     ]
-    legs = [
-        lap_values(
-            {254: i, 2: START + i * leg_seconds, 7: leg_seconds * 1000, 25: sport}
-        )
-        for i, sport in enumerate((running, cycling, running))
+    last_start, last_seconds, _ = legs[-1]
+    timer_events = [
+        timer_event(0, START_EVENT),
+        timer_event(int(last_start + last_seconds), STOP_ALL),
     ]
-    client.downloads[123] = zipped(
+    return zipped(
         "123_ACTIVITY.fit",
         fit_file(
             definition(0, LAP, LAP_LAYOUT),
             definition(1, RECORD, FULL_RECORD_LAYOUT),
             definition(3, EVENT, EVENT_LAYOUT),
-            message(3, EVENT_LAYOUT, timer_event(0, START_EVENT)),
             *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
-            *(message(0, LAP_LAYOUT, values) for values in legs),
-            message(3, EVENT_LAYOUT, timer_event(3 * leg_seconds, STOP_ALL)),
+            *(message(0, LAP_LAYOUT, values) for values in lap_list),
+            *(message(3, EVENT_LAYOUT, values) for values in timer_events),
         ),
+    )
+
+
+def hr_durations(result):
+    return [e["duration_s"] for e in result["best_efforts"]["heart_rate"]]
+
+
+def test_legs_of_one_sport_are_not_joined_across_the_leg_between_them(client):
+    samples = [record(t, hr=150, speed=3000, distance=t * 300) for t in range(600)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, 200, RUNNING)]
     )
 
     result = analysis.analyze_activity(client, 123, "running")
 
-    # The first leg's last record marks its end, as at any timer stop.
-    assert result["timer_s"] == 2 * leg_seconds - 1
-    durations = [e["duration_s"] for e in result["best_efforts"]["heart_rate"]]
-    assert durations == [5, 60]
+    assert result["timer_s"] == 400
+    assert hr_durations(result) == [5, 60]
     assert [e["distance_m"] for e in result["best_efforts"]["distances"]] == [400]
+
+
+def test_each_leg_keeps_its_full_length(client):
+    samples = [record(t, hr=150) for t in range(900)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 300, RUNNING), (300, 300, CYCLING), (600, 200, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 500
+    assert hr_durations(result) == [5, 60, 300]
+
+
+def test_a_leg_lasts_to_its_end_with_smart_recording(client):
+    samples = [record(t, hr=150) for t in range(0, 600, 15)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, 200, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    # The second leg's first record comes 5 s after it starts.
+    assert result["timer_s"] == 200 + 195
+
+
+def test_a_subsecond_transition_does_not_split_the_leg_after_it(client):
+    samples = [record(t, hr=150) for t in range(400)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 100, CYCLING), (100, 0.4, TRANSITION), (100, 300, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 300
+    assert hr_durations(result) == [5, 60, 300]
+
+
+def test_legs_around_a_subsecond_transition_do_not_share_a_second(client):
+    samples = [record(t, hr=150) for t in range(200)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 100.3, RUNNING), (100, 0.4, TRANSITION), (100, 100, RUNNING)]
+    )
+    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 200

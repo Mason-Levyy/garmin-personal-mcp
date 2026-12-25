@@ -44,6 +44,15 @@ class Timeline:
         bounds = [0, *self.resumed_at, len(self.timestamps)]
         return list(zip(bounds, bounds[1:], strict=False))
 
+    def append(self, other: "Timeline") -> None:
+        offset = len(self)
+        if offset and len(other):
+            self.resumed_at.append(offset)
+        self.resumed_at.extend(offset + index for index in other.resumed_at)
+        self.timestamps.extend(other.timestamps)
+        for name, values in other.channels.items():
+            self.channels[name].extend(values)
+
 
 def lap_window(row: dict) -> tuple[float, float] | None:
     if "start_time" not in row or "elapsed_time_s" not in row:
@@ -98,7 +107,7 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     ]
 
 
-def is_pause(start: int, end: int, stops: list[float] | None) -> bool:
+def is_pause(start: int, end: float, stops: list[int] | None) -> bool:
     if stops is None:
         return end - start > MAX_GAP_S
     first = bisect.bisect_left(stops, start)
@@ -127,7 +136,13 @@ def _distance_step(
     return (next_distance - start_distance) / span
 
 
-def build(records: list[fit.FieldValues], stops: list[float] | None = None) -> Timeline:
+def build(
+    records: list[fit.FieldValues],
+    stops: list[int] | None = None,
+    end: float | None = None,
+) -> Timeline:
+    """The last record counts as one second, or lasts until end if the timer
+    ran that long."""
     timeline = Timeline()
     paused = False
     stretch_start = 0
@@ -143,6 +158,8 @@ def build(records: list[fit.FieldValues], stops: list[float] | None = None) -> T
                 next_paused = True
             else:
                 span = gap
+        elif end is not None and not is_pause(record[fit.TIMESTAMP], end, stops):
+            span = max(1, int(end) - record[fit.TIMESTAMP])
         if paused:
             timeline.resumed_at.append(len(timeline))
             stretch_start = len(timeline)
@@ -168,3 +185,22 @@ def build(records: list[fit.FieldValues], stops: list[float] | None = None) -> T
                 series.append(value)
         paused = next_paused
     return timeline
+
+
+def build_legs(
+    source: list[fit.FieldValues],
+    legs: list[list[tuple[float, float]]],
+    stops: list[int] | None,
+) -> Timeline:
+    """The timer keeps running between the legs of a multisport file, so each
+    leg is built on its own; together, the last record of one leg would stretch
+    across the sport in between."""
+    joined = Timeline()
+    for windows in legs:
+        leg = records(source, windows)
+        # Lap starts are whole seconds and lengths aren't, so legs around a very
+        # short transition can both claim a record.
+        if len(joined):
+            leg = [r for r in leg if r[fit.TIMESTAMP] > joined.timestamps[-1]]
+        joined.append(build(leg, stops, end=windows[-1][1]))
+    return joined
