@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `--http --host ::1` accepts requests to `[::1]`. Every request to the IPv6
+  loopback address was refused with "Invalid Host header".
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
