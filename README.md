@@ -322,6 +322,35 @@ today. Tools that return a list wrap it as `{"results": [...]}`.
 Weights are in grams, distances in meters, and durations in seconds, as Garmin
 returns them.
 
+### Choosing which tools load
+
+Every tool loads by default. To offer fewer, set `GARMIN_MCP_TOOLS` to a
+comma-separated list of groups, tool names, or both, then restart the server:
+
+```json
+{
+  "mcpServers": {
+    "garmin": {
+      "command": "uvx",
+      "args": ["garmin-personal-mcp"],
+      "env": { "GARMIN_MCP_TOOLS": "common,garmin_get_weight" }
+    }
+  }
+}
+```
+
+| Group | Tools |
+| --- | --- |
+| `common` | `garmin_get_day`, `garmin_get_daily_summaries`, `garmin_get_sleep`, `garmin_get_sleep_summaries`, `garmin_get_hrv_summaries`, `garmin_search_activities`, `garmin_get_activity`, `garmin_get_profile` |
+| `daily` | `garmin_get_day`, `garmin_get_daily_summary`, `garmin_get_daily_summaries`, `garmin_get_steps`, `garmin_get_stress`, `garmin_get_hydration`, `garmin_get_body_battery`, `garmin_get_heart_rate`, `garmin_get_spo2`, `garmin_get_wellness_activities` |
+| `sleep` | `garmin_get_sleep`, `garmin_get_sleep_summaries`, `garmin_get_hrv`, `garmin_get_hrv_summaries` |
+| `activities` | `garmin_search_activities`, `garmin_get_activity_types`, `garmin_get_activity`, `garmin_get_activity_workouts`, `garmin_get_activity_laps`, `garmin_analyze_activity`, `garmin_download_activity` |
+| `body` | `garmin_get_weight`, `garmin_get_weight_goals`, `garmin_get_food_log` |
+| `profile` | `garmin_get_profile`, `garmin_get_heart_rate_zones`, `garmin_get_vo2_max`, `garmin_get_fitness_age` |
+| `cycle` | `garmin_get_menstrual_cycle`, `garmin_get_menstrual_day` |
+
+With Docker Compose, add `- GARMIN_MCP_TOOLS=common` under `environment`.
+
 ## Remote / HTTP mode
 
 The default transport is stdio. For network clients:
@@ -343,6 +372,7 @@ DNS-rebinding check accepts its Host header.
 | --- | --- | --- |
 | `GARMIN_PERSONAL_API_KEY` | Personal API key; overrides the saved key file | – |
 | `GARMIN_MCP_DOWNLOAD_DIR` | Where `garmin_download_activity` saves files; the tool can't write outside it | `~/Downloads/garmin` (platform downloads dir) |
+| `GARMIN_MCP_TOOLS` | Tool groups or names to offer, separated by commas; see [Choosing which tools load](#choosing-which-tools-load) | every tool |
 
 ## Troubleshooting
 

@@ -106,7 +106,13 @@ def main() -> None:
             raise SystemExit(run_check())
         raise SystemExit(run_auth_flow())
 
+    from . import config, tool_groups
     from .server import mcp
+
+    try:
+        tool_groups.limit_tools(mcp, config.tool_selection())
+    except tool_groups.ToolSelectionError as exc:
+        parser.error(str(exc))
 
     if not args.http:
         mcp.run()

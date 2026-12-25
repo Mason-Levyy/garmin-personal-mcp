@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `GARMIN_MCP_TOOLS` limits which tools the server offers, for clients where
+  30 is too many. Set it to a comma-separated list of groups (`common`,
+  `daily`, `sleep`, `activities`, `body`, `profile`, `cycle`) or tool names.
+  Leave it unset to keep every tool, as before.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

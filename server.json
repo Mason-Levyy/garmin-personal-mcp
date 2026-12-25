@@ -40,6 +40,12 @@
           "description": "Where garmin_download_activity saves activity files",
           "isRequired": false,
           "format": "string"
+        },
+        {
+          "name": "GARMIN_MCP_TOOLS",
+          "description": "Tool groups to offer, separated by commas: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
+          "isRequired": false,
+          "format": "string"
         }
       ]
     },
@@ -60,6 +66,12 @@
         {
           "name": "TZ",
           "description": "Your time zone, e.g. America/Los_Angeles, so tools that default to today use your date (the container otherwise runs on UTC)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "GARMIN_MCP_TOOLS",
+          "description": "Tool groups to offer, separated by commas: common, daily, sleep, activities, body, profile, cycle (default: every tool)",
           "isRequired": false,
           "format": "string"
         }
