@@ -113,9 +113,14 @@ version fields and the OCI image tag in `server.json`, `version` in
 `plugin/.claude-plugin/plugin.json`, and the `garmin-personal-mcp==X.Y.Z` pin
 in `plugin/.mcp.json` together (CI fails if they drift), move the
 **Unreleased** section of `CHANGELOG.md` under the new version, and merge to
-`main`. The publish workflow tags `vX.Y.Z`, creates a GitHub release, publishes
-to PyPI via trusted publishing, pushes the Docker image, and then publishes
-`server.json` to the MCP Registry.
+`main`. The publish workflow runs CI, tags `vX.Y.Z`, creates a GitHub release,
+publishes to PyPI via trusted publishing, pushes the Docker image, and then
+publishes `server.json` to the MCP Registry.
+
+If CI fails there, nothing is tagged or published. Merge a fix to `main`
+without bumping the version again: every push to `main` releases the version in
+`pyproject.toml` if it has no tag yet. You can also publish a GitHub release by
+hand, with a tag that matches that version.
 
 The Docker image is published only from releases. After PyPI succeeds,
 `publish.yml` calls `.github/workflows/docker.yml` with the release tag. That
@@ -134,8 +139,8 @@ run.
 
 The image name is `ghcr.io/<owner>/<repository>` in lowercase, so forks
 publish to their own namespace. Pull requests that touch the Dockerfile,
-`.dockerignore`, `pyproject.toml`, or the Docker workflow build an amd64 image
-and run the same version check without publishing.
+`.dockerignore`, `pyproject.toml`, `server.json`, or the Docker workflow build
+an amd64 image and run the same version and label checks without publishing.
 
 The container paths (`/home/garmin/.config/garmin`,
 `/home/garmin/Downloads/garmin`), uid 1000, and the entrypoint are public
