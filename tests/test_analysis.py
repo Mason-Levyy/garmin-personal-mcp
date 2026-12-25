@@ -698,10 +698,10 @@ def multisport_file(samples, legs):
         lap_values({254: i, 2: START + start, 7: round(seconds * 1000), 25: sport})
         for i, (start, seconds, sport) in enumerate(legs)
     ]
-    last_start, last_seconds, _ = legs[-1]
+    last_end = max(start + seconds for start, seconds, _ in legs)
     timer_events = [
         timer_event(0, START_EVENT),
-        timer_event(int(last_start + last_seconds), STOP_ALL),
+        timer_event(int(last_end), STOP_ALL),
     ]
     return zipped(
         "123_ACTIVITY.fit",
@@ -806,3 +806,23 @@ def test_laps_listed_out_of_order_keep_all_their_time(client):
         samples, [(200, 200, RUNNING), (0, 200, RUNNING), (400, 200, CYCLING)]
     )
     assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 400
+
+
+@pytest.mark.parametrize("order", [(0, 3, 2, 1), (0, 1, 3, 2), (2, 0, 1, 3)])
+def test_the_order_laps_are_listed_in_does_not_change_the_legs(client, order):
+    samples = [record(t, hr=150) for t in range(500)]
+    legs = [(0, 100, RUNNING), (100, 100, RUNNING), (200, 200, CYCLING)]
+    legs.append((400, 100, RUNNING))
+    client.downloads[123] = multisport_file(samples, [legs[i] for i in order])
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 300
+    assert hr_durations(result) == [5, 60]
+
+
+def test_a_lap_without_a_start_time_stays_in_place():
+    rows = [
+        {"lap": 1, "start_time": "2026-01-01T00:10:00+00:00"},
+        {"lap": 2},
+        {"lap": 3, "start_time": "2026-01-01T00:00:00+00:00"},
+    ]
+    assert [row["lap"] for row in analysis.in_time_order(rows)] == [3, 1, 2]

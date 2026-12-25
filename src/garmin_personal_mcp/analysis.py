@@ -3,6 +3,17 @@ import itertools
 from . import decoupling, efforts, fit, laps, series, timeline, zones
 
 
+def in_time_order(rows: list[dict]) -> list[dict]:
+    """A lap without a start time stays after the lap listed before it."""
+    starts = []
+    latest = ""
+    for row in rows:
+        latest = row.get("start_time", latest)
+        starts.append(latest)
+    order = sorted(range(len(rows)), key=lambda index: starts[index])
+    return [rows[index] for index in order]
+
+
 def select_laps(
     rows: list[dict], sport: str | None, activity_id: int
 ) -> tuple[list[dict], list[list[tuple[float, float]]] | None]:
@@ -16,7 +27,9 @@ def select_laps(
         return rows, None
     legs = [
         [w for w in map(timeline.lap_window, group) if w is not None]
-        for is_selected, group in itertools.groupby(rows, lambda row: row in filtered)
+        for is_selected, group in itertools.groupby(
+            in_time_order(rows), lambda row: row in filtered
+        )
         if is_selected
     ]
     return filtered, [windows for windows in legs if windows]
