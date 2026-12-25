@@ -249,7 +249,7 @@ def test_a_sport_the_file_lacks_lists_the_ones_it_has(client):
     client.downloads[123] = activity_with_laps(
         lap_values({25: 2}), lap_values({254: 1, 25: 1})
     )
-    with pytest.raises(laps.LapsError, match="Its laps are: cycling, running"):
+    with pytest.raises(laps.LapsError, match="cycling, running. Pass one of those.$"):
         laps.get_activity_laps(client, 123, sport="run")
 
 

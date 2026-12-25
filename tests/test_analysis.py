@@ -6,6 +6,8 @@ from fit_files import (
     LAP,
     LAP_LAYOUT,
     RECORD,
+    SESSION,
+    SESSION_LAYOUT,
     TIME_IN_ZONE,
     UINT32,
     definition,
@@ -429,22 +431,40 @@ def test_best_efforts_include_distances():
     )
 
 
-def test_a_long_recording_gap_makes_up_no_distances():
-    samples = [record(0, hr=140, distance=0), record(1200, hr=140, distance=300000)]
-    timer_ran_throughout = []
-    seconds = timeline.build(records_in(fit_with(samples)), timer_ran_throughout)
-    assert seconds.channels["distance"][59] is not None
-    assert seconds.channels["distance"][60:1200] == [None] * 1140
-    assert efforts.fastest_distances(seconds) == []
+def timer_ran_throughout(samples):
+    return timeline.build(records_in(fit_with(samples)), [])
 
 
-def test_fastest_distances_allow_a_short_recording_gap():
-    offsets = [*range(100), *range(190, 400)]
-    samples = [record(t, distance=t * 300) for t in offsets]
-    seconds = timeline.build(records_in(fit_with(samples)), [])
-    fastest = efforts.fastest_distances(seconds)
-    assert [e["distance_m"] for e in fastest] == [400, 1000]
-    assert fastest[1]["time_s"] == 334
+def fastest_times(samples):
+    fastest = efforts.fastest_distances(timer_ran_throughout(samples))
+    return {effort["distance_m"]: effort["time_s"] for effort in fastest}
+
+
+@pytest.mark.parametrize(("gap_s", "gap_m"), [(1200, 3000), (1200, 12000), (120, 600)])
+def test_a_long_recording_gap_makes_up_no_distances(gap_s, gap_m):
+    samples = [record(0, distance=0), record(gap_s, distance=gap_m * 100)]
+    distances = timer_ran_throughout(samples).channels["distance"]
+    assert distances == [0, *[None] * (gap_s - 1), gap_m]
+    assert fastest_times(samples) == {}
+
+
+def test_long_efforts_survive_a_long_recording_gap():
+    metres_per_s = 4
+    offsets = [*range(1000), *range(1200, 3000)]
+    samples = [record(t, distance=t * metres_per_s * 100) for t in offsets]
+    assert fastest_times(samples)[10000] == 2500
+
+
+def test_distances_recorded_only_on_some_seconds_still_give_times():
+    samples = [record(t, hr=140) for t in range(600)]
+    for t in range(0, 600, 3):
+        samples[t] = record(t, hr=140, distance=t * 400)
+    assert fastest_times(samples) == {400: 102, 1000: 252, 1609.344: 405}
+
+
+def test_a_record_without_distance_does_not_shorten_a_time():
+    samples = [record(0, distance=0), record(50, hr=140), record(100, distance=100000)]
+    assert fastest_times(samples) == {1000: 100}
 
 
 def test_records_sharing_a_second_are_merged():
@@ -455,11 +475,31 @@ def test_records_sharing_a_second_are_merged():
     assert seconds.channels["power"] == [200, 210]
 
 
-def test_an_activity_shorter_than_the_warmup_says_so():
+def test_an_activity_too_short_even_without_the_warmup_says_so():
     samples = [record(t, hr=140, speed=3000) for t in range(500)]
     result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
-    assert "Only 0 s after the first 600 s" in result["not_computed"]
-    assert "decoupling_skip_s" in result["not_computed"]
+    assert "Only 500 s have both speed and heart rate" in result["not_computed"]
+    assert "decoupling_skip_s" not in result["not_computed"]
+
+
+def test_pool_swims_named_only_by_the_session_leave_out_fastest_distances(client):
+    swimming, lap_swimming = 5, 17
+    samples = [record(t, speed=1000, distance=t * 100) for t in range(600)]
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(1, RECORD, FULL_RECORD_LAYOUT),
+            definition(3, SESSION, SESSION_LAYOUT),
+            *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
+            message(0, LAP_LAYOUT, lap_values({25: swimming, 39: 0xFF})),
+            message(
+                3, SESSION_LAYOUT, {2: START, 7: 600000, 5: swimming, 6: lap_swimming}
+            ),
+        ),
+    )
+    best = analysis.analyze_activity(client, 123)["best_efforts"]
+    assert "distances" not in best
 
 
 def test_decoupling_leaves_out_the_warmup():

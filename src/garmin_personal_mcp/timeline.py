@@ -115,7 +115,7 @@ def _distance_step(
     start_distance: float | None, next_record: fit.FieldValues, span: int
 ) -> float | None:
     next_distance = channel_values(next_record).get("distance")
-    if span <= 1 or start_distance is None or next_distance is None:
+    if not 1 < span <= MAX_FILL_S or start_distance is None or next_distance is None:
         return None
     if next_distance < start_distance:
         return None
@@ -154,10 +154,14 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
             timeline.timestamps.append(record[fit.TIMESTAMP] + second)
             for name, series in timeline.channels.items():
                 value = values.get(name)
-                if name == "distance" and distance_step is not None:
-                    value = values["distance"] + distance_step * second
                 if second >= MAX_FILL_S:
                     value = None
+                if name == "distance" and second > 0:
+                    # Holding a cumulative total flat would make it jump at the
+                    # next record, as if that distance took one second.
+                    value = None
+                    if distance_step is not None:
+                        value = values["distance"] + distance_step * second
                 series.append(value)
         paused = next_paused
     return timeline

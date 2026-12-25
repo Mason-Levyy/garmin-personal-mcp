@@ -62,7 +62,8 @@ def aerobic_decoupling(
             "rate, so decoupling can't be computed."
         }
     if len(pairs) < MIN_STEADY_S:
-        if skip_s:
+        _, whole_activity = select_channel(timeline, 0, prefer_power=prefer_power)
+        if len(whole_activity) >= MIN_STEADY_S:
             return {
                 "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "
                 f"both {channel} and heart rate; decoupling needs at least "
@@ -70,7 +71,7 @@ def aerobic_decoupling(
                 "keeps more of a short activity."
             }
         return {
-            "not_computed": f"Only {len(pairs)} s have both {channel} and heart "
+            "not_computed": f"Only {len(whole_activity)} s have both {channel} and heart "
             f"rate; decoupling needs at least {MIN_STEADY_S} s of steady effort."
         }
     middle = len(pairs) // 2
