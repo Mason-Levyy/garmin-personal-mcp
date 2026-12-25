@@ -74,10 +74,16 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     entries) fall back to treating a gap over MAX_GAP_S as one. A stop the
     timer restarts from within MAX_GAP_S is left out too, so a brief stop
     doesn't cost a long effort its window."""
+    # Sorting on the timestamp alone keeps the file's order within a second;
+    # comparing event types too would put a restart before its stop.
     timer_events = sorted(
-        (event[fit.TIMESTAMP], event.get(EVENT_TYPE))
-        for event in events
-        if event.get(EVENT) == TIMER_EVENT and isinstance(event.get(fit.TIMESTAMP), int)
+        (
+            (event[fit.TIMESTAMP], event.get(EVENT_TYPE))
+            for event in events
+            if event.get(EVENT) == TIMER_EVENT
+            and isinstance(event.get(fit.TIMESTAMP), int)
+        ),
+        key=lambda timer_event: timer_event[0],
     )
     if not timer_events:
         return None
@@ -92,7 +98,7 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     ]
 
 
-def is_pause(start: int, end: int, stops: list[int] | None) -> bool:
+def is_pause(start: int, end: int, stops: list[float] | None) -> bool:
     if stops is None:
         return end - start > MAX_GAP_S
     first = bisect.bisect_left(stops, start)
@@ -121,7 +127,7 @@ def _distance_step(
     return (next_distance - start_distance) / span
 
 
-def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Timeline:
+def build(records: list[fit.FieldValues], stops: list[float] | None = None) -> Timeline:
     timeline = Timeline()
     paused = False
     stretch_start = 0

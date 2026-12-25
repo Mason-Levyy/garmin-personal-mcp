@@ -660,3 +660,49 @@ def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
         ]
     )
     assert stops == [START + 200, START + 400]
+
+
+def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
+    stops = timeline.timer_stops(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(100, START_EVENT),
+            timer_event(200, STOP_ALL),
+        ]
+    )
+    assert stops == [START + 200]
+
+
+def test_legs_of_one_sport_are_not_joined_across_the_leg_between_them(client):
+    running, cycling = 1, 2
+    leg_seconds = 200
+    samples = [
+        record(t, hr=150, speed=3000, distance=t * 300) for t in range(3 * leg_seconds)
+    ]
+    legs = [
+        lap_values(
+            {254: i, 2: START + i * leg_seconds, 7: leg_seconds * 1000, 25: sport}
+        )
+        for i, sport in enumerate((running, cycling, running))
+    ]
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(1, RECORD, FULL_RECORD_LAYOUT),
+            definition(3, EVENT, EVENT_LAYOUT),
+            message(3, EVENT_LAYOUT, timer_event(0, START_EVENT)),
+            *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
+            *(message(0, LAP_LAYOUT, values) for values in legs),
+            message(3, EVENT_LAYOUT, timer_event(3 * leg_seconds, STOP_ALL)),
+        ),
+    )
+
+    result = analysis.analyze_activity(client, 123, "running")
+
+    # The first leg's last record marks its end, as at any timer stop.
+    assert result["timer_s"] == 2 * leg_seconds - 1
+    durations = [e["duration_s"] for e in result["best_efforts"]["heart_rate"]]
+    assert durations == [5, 60]
+    assert [e["distance_m"] for e in result["best_efforts"]["distances"]] == [400]
