@@ -662,6 +662,21 @@ def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
     assert stops == [START + 200, START + 400]
 
 
+def test_two_stop_events_before_a_quick_restart_are_not_a_pause():
+    stop_disable_all = 9
+    stops = timeline.timer_stops(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(101, stop_disable_all),
+            timer_event(103, START_EVENT),
+            timer_event(200, STOP_ALL),
+            timer_event(300, START_EVENT),
+        ]
+    )
+    assert stops == [START + 200]
+
+
 def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
     stops = timeline.timer_stops(
         [

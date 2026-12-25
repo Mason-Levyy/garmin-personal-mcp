@@ -96,15 +96,16 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     )
     if not timer_events:
         return None
-    following = [*timer_events[1:], (None, None)]
-    return [
-        timestamp
-        for (timestamp, event_type), (later, later_type) in zip(
-            timer_events, following, strict=True
-        )
-        if event_type in TIMER_STOPS
-        and not (later_type == TIMER_START and later - timestamp <= MAX_GAP_S)
-    ]
+    stops = []
+    restart = None
+    for timestamp, event_type in reversed(timer_events):
+        if event_type == TIMER_START:
+            restart = timestamp
+        elif event_type in TIMER_STOPS and (
+            restart is None or restart - timestamp > MAX_GAP_S
+        ):
+            stops.append(timestamp)
+    return stops[::-1]
 
 
 def is_pause(start: int, end: float, stops: list[int] | None) -> bool:
