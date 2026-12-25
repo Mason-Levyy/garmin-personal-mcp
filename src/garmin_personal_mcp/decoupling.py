@@ -62,7 +62,7 @@ def aerobic_decoupling(
             "rate, so decoupling can't be computed."
         }
     if len(pairs) < MIN_STEADY_S:
-        _, whole_activity = select_channel(timeline, 0, prefer_power=prefer_power)
+        whole_activity = paired_samples(timeline, channel, 0)
         if len(whole_activity) >= MIN_STEADY_S:
             return {
                 "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "

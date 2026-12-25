@@ -482,6 +482,14 @@ def test_an_activity_too_short_even_without_the_warmup_says_so():
     assert "decoupling_skip_s" not in result["not_computed"]
 
 
+def test_the_seconds_counted_belong_to_the_channel_named():
+    samples = [record(t, hr=140, speed=5000) for t in range(1100)]
+    for t in range(10):
+        samples[t] = record(t, hr=140, speed=5000, power=200)
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "Only 1100 s have both speed and heart rate" in result["not_computed"]
+
+
 def test_pool_swims_named_only_by_the_session_leave_out_fastest_distances(client):
     swimming, lap_swimming = 5, 17
     samples = [record(t, speed=1000, distance=t * 100) for t in range(600)]
