@@ -412,17 +412,13 @@ vulnerabilities privately. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Thank you
 
-Thanks to everyone who has contributed code to this project:
+Thank you to everyone who has contributed to this project. You are appreciated!
 
 <a href="https://github.com/Mason-Levyy/garmin-personal-mcp/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Mason-Levyy/garmin-personal-mcp" alt="Contributors to garmin-personal-mcp">
 </a>
 
-Thanks also to [cgazeredo](https://github.com/cgazeredo) and
-[fprosper](https://github.com/fprosper) for testing the FIT file analysis on
-hundreds of their own activities, and to
-[marcolondon](https://github.com/marcolondon) for suggesting that downloads stay
-inside one folder.
+Thank you as well to [marcolondon](https://github.com/marcolondon).
 
 ## Support the project
 
