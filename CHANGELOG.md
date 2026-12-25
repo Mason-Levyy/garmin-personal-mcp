@@ -8,8 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- `--http --host ::1` accepts requests to `[::1]`. Every request to the IPv6
-  loopback address was refused with "Invalid Host header".
+- `--http --host ::1` accepts requests addressed to `[::1]`, which were
+  refused with "Invalid Host header". `localhost` already worked.
 
 ## [0.6.0] - 2026-12-22
 
