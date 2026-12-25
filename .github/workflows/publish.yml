@@ -97,7 +97,10 @@ jobs:
           ref: v${{ needs.version.outputs.version }}
       - uses: astral-sh/setup-uv@v7
       - run: uv build
+      # A re-run after the wait below times out finds the files already uploaded.
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
       - name: Wait for the new version to appear on PyPI
         env:
