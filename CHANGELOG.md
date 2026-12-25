@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - `garmin_analyze_activity` no longer joins separate legs of one sport in a
   multisport file, such as the two runs of a duathlon. The time between them
   counted toward `timer_s`, and best efforts and fastest times could span it.
+  A leg's last sample now lasts until the leg ends, so `timer_s` can be higher
+  for multisport files with widely spaced samples.
 - `garmin_analyze_activity` no longer treats a timer stop and restart within
   the same second as a pause, which cut long efforts short.
 

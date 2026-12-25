@@ -743,10 +743,11 @@ def test_each_leg_keeps_its_full_length(client):
     assert hr_durations(result) == [5, 60, 300]
 
 
-def test_a_leg_lasts_to_its_end_with_smart_recording(client):
+@pytest.mark.parametrize("last_leg_s", [200, 200.5])
+def test_a_leg_lasts_to_its_end_with_smart_recording(client, last_leg_s):
     samples = [record(t, hr=150) for t in range(0, 600, 15)]
     client.downloads[123] = multisport_file(
-        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, 200, RUNNING)]
+        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, last_leg_s, RUNNING)]
     )
     result = analysis.analyze_activity(client, 123, "running")
     # The second leg's first record comes 5 s after it starts.
@@ -764,8 +765,21 @@ def test_a_subsecond_transition_does_not_split_the_leg_after_it(client):
 
 
 def test_legs_around_a_subsecond_transition_do_not_share_a_second(client):
-    samples = [record(t, hr=150) for t in range(200)]
+    samples = [record(t, hr=150) for t in range(400)]
     client.downloads[123] = multisport_file(
-        samples, [(0, 100.3, RUNNING), (100, 0.4, TRANSITION), (100, 100, RUNNING)]
+        samples, [(0, 100.3, RUNNING), (100, 0.4, TRANSITION), (100, 300, RUNNING)]
     )
-    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 200
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 400
+    assert hr_durations(result) == [5, 60, 300]
+
+
+def test_a_pause_inside_a_leg_still_counts():
+    seconds = timeline.build_legs(
+        records_in(
+            fit_with([record(t, hr=150) for t in [*range(51), *range(80, 100)]])
+        ),
+        [[(START, START + 100)]],
+        [START + 50],
+    )
+    assert seconds.segments() == [(0, 50), (50, 70)]

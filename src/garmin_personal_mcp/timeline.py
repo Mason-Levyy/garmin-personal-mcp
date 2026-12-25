@@ -1,5 +1,6 @@
 import bisect
 import datetime
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -108,7 +109,7 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     return stops[::-1]
 
 
-def is_pause(start: int, end: float, stops: list[int] | None) -> bool:
+def is_pause(start: int, end: int, stops: list[int] | None) -> bool:
     if stops is None:
         return end - start > MAX_GAP_S
     first = bisect.bisect_left(stops, start)
@@ -140,7 +141,7 @@ def _distance_step(
 def build(
     records: list[fit.FieldValues],
     stops: list[int] | None = None,
-    end: float | None = None,
+    end: int | None = None,
 ) -> Timeline:
     """The last record counts as one second, or lasts until end if the timer
     ran that long."""
@@ -160,7 +161,7 @@ def build(
             else:
                 span = gap
         elif end is not None and not is_pause(record[fit.TIMESTAMP], end, stops):
-            span = max(1, int(end) - record[fit.TIMESTAMP])
+            span = max(1, end - record[fit.TIMESTAMP])
         if paused:
             timeline.resumed_at.append(len(timeline))
             stretch_start = len(timeline)
@@ -197,11 +198,12 @@ def build_legs(
     leg is built on its own; together, the last record of one leg would stretch
     across the sport in between."""
     joined = Timeline()
-    for windows in legs:
-        leg = records(source, windows)
-        # Lap starts are whole seconds and lengths aren't, so legs around a very
-        # short transition can both claim a record.
-        if len(joined):
-            leg = [r for r in leg if r[fit.TIMESTAMP] > joined.timestamps[-1]]
-        joined.append(build(leg, stops, end=windows[-1][1]))
+    ordered = sorted(legs)
+    starts = [windows[0][0] for windows in ordered]
+    for windows, next_start in zip(ordered, [*starts[1:], math.inf], strict=True):
+        # Lap starts are whole seconds and lengths aren't, so a leg can seem to
+        # end just after the next one starts.
+        end = min(windows[-1][1], next_start)
+        leg = [r for r in records(source, windows) if r[fit.TIMESTAMP] < end]
+        joined.append(build(leg, stops, end=int(end)))
     return joined
