@@ -2,6 +2,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
+import requests
 from garmin_personal_api import (
     GarminPersonalApiClient,
     GarminPersonalApiError,
@@ -48,6 +49,13 @@ def error_text(exc: GarminPersonalApiError) -> str:
     if len(text) <= MAX_ERROR_CHARS:
         return text
     return f"{text[:MAX_ERROR_CHARS]}... (truncated)"
+
+
+def is_network_error(exc: OSError) -> bool:
+    """requests' errors subclass OSError, as local file errors do, and a missing
+    CA bundle raises a bare OSError without an errno."""
+    network = (requests.RequestException, ConnectionError, TimeoutError)
+    return isinstance(exc, network) or exc.errno is None
 
 
 def explain(exc: GarminPersonalApiError) -> str:
@@ -139,13 +147,18 @@ def bearer_token(
         raise ApiKeyError(message) from exc
     except GarminPersonalApiError as exc:
         raise TokenResponseError(f"{exc} {NOT_JSON_HINT}") from exc
-    # requests' connection errors subclass OSError too, without a filename.
-    except OSError as exc:
-        if exc.filename is None:
-            raise
+    except UnicodeDecodeError as exc:
         raise LocalFileError(
-            f"Couldn't use the token cache {exc.filename}: {exc.strerror}. "
-            "Check its permissions."
+            f"The token cache {authenticator.bearer_token_cache_file} is damaged. "
+            "Delete it and try again; a new one is created."
+        ) from exc
+    except OSError as exc:
+        if is_network_error(exc):
+            raise
+        path = exc.filename or authenticator.bearer_token_cache_file
+        raise LocalFileError(
+            f"Couldn't use the token cache {path}: {exc.strerror}. "
+            "Check its permissions and the free disk space."
         ) from exc
     return token.access_token
 

@@ -158,6 +158,10 @@ def test_client_sees_why_garmin_requests_failed(monkeypatch):
             ["Couldn't save /downloads/activity-1.zip: Permission denied"],
         ),
         (
+            OSError(28, "No space left on device"),
+            ["Couldn't save the file: No space left on device"],
+        ),
+        (
             requests.JSONDecodeError("Expecting value", "<html>maintenance</html>", 0),
             ["Garmin's response wasn't JSON", "Try again later"],
         ),

@@ -3,7 +3,11 @@ from dataclasses import dataclass
 import pytest
 import requests
 from conftest import http_error
-from garmin_personal_api import GarminPersonalApiError, HttpError
+from garmin_personal_api import (
+    GarminPersonalApiError,
+    HttpError,
+    PersonalApiAuthenticator,
+)
 
 from garmin_personal_mcp import auth, config, garmin_client
 
@@ -17,6 +21,7 @@ class FakeAuthenticator:
     def __init__(self):
         self.failure = None
         self.requests = []
+        self.bearer_token_cache_file = "/cache"
 
     def __enter__(self):
         return self
@@ -188,13 +193,40 @@ def test_a_key_file_that_is_not_utf8_says_how_to_fix_it(authenticator, monkeypat
         garmin_client.call(lambda c: None)
 
 
-def test_an_unusable_token_cache_is_named(authenticator):
-    authenticator.failure = PermissionError(13, "Permission denied", "/cache")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        PermissionError(13, "Permission denied", "/cache"),
+        OSError(28, "No space left on device"),
+    ],
+)
+def test_an_unusable_token_cache_is_named(authenticator, failure):
+    authenticator.failure = failure
     with pytest.raises(garmin_client.LocalFileError, match="token cache /cache"):
         garmin_client.call(lambda c: None)
 
 
-def test_connection_errors_pass_through(authenticator):
-    authenticator.failure = requests.ConnectionError("refused")
-    with pytest.raises(requests.ConnectionError):
+def test_a_damaged_token_cache_says_to_delete_it(monkeypatch, tmp_path):
+    cache = tmp_path / "bearer-token.json"
+    cache.write_bytes(b"\xff\xfe{\x00")
+    monkeypatch.setattr(
+        garmin_client,
+        "PersonalApiAuthenticator",
+        lambda: PersonalApiAuthenticator(bearer_token_cache_file=cache),
+    )
+    with pytest.raises(garmin_client.LocalFileError, match="Delete it"):
+        garmin_client.call(lambda c: None, api_key="the-key")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.ConnectionError("refused"),
+        ConnectionResetError(104, "Connection reset by peer"),
+        OSError("Could not find a suitable TLS CA certificate bundle"),
+    ],
+)
+def test_network_errors_pass_through(authenticator, failure):
+    authenticator.failure = failure
+    with pytest.raises(type(failure)):
         garmin_client.call(lambda c: None)

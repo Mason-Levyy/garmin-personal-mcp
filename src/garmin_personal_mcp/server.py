@@ -123,11 +123,10 @@ async def fetch(op: Callable[[Any], Any]) -> dict:
         raise ToolError(
             f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}"
         ) from exc
-    # A local file error (saving a download) names the file; requests'
-    # connection errors and timeouts subclass OSError without one.
     except OSError as exc:
-        if exc.filename is not None:
-            raise ToolError(f"Couldn't save {exc.filename}: {exc.strerror}") from exc
+        if not garmin_client.is_network_error(exc):
+            path = exc.filename or "the file"
+            raise ToolError(f"Couldn't save {path}: {exc.strerror}") from exc
         raise ToolError(
             f"Couldn't reach Garmin ({type(exc).__name__}). "
             f"{garmin_client.UNREACHABLE_HINT}"

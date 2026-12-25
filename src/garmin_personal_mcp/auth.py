@@ -51,7 +51,7 @@ def run_auth_flow() -> int:
     try:
         verify(key)
     except garmin_client.ApiKeyError as exc:
-        print(f"Garmin didn't accept that key, so it wasn't saved: {exc}")
+        print(f"The key wasn't saved. {exc}")
         return 1
     except GarminPersonalApiError as exc:
         print(

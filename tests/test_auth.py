@@ -83,10 +83,11 @@ def test_no_terminal_and_nothing_piped_explains_instead_of_crashing(
     assert garmin == []
 
 
-def test_rejected_key_is_not_saved(monkeypatch, garmin):
+def test_rejected_key_is_not_saved(monkeypatch, garmin, capsys):
     paste(monkeypatch, "bad-key")
     assert auth.run_auth_flow() == 1
     assert not config.key_file().exists()
+    assert "The key wasn't saved. Garmin rejected" in capsys.readouterr().out
 
 
 def test_empty_key_is_not_saved(monkeypatch, garmin):
@@ -120,7 +121,7 @@ def test_a_garmin_outage_is_not_blamed_on_the_key(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "HTTP 503" in output
     assert "try again later" in output
-    assert "didn't accept" not in output
+    assert "The key wasn't saved." not in output
 
 
 def test_check_reports_connection(garmin, capsys):
@@ -138,7 +139,7 @@ def test_unreachable_garmin_explains_and_saves_nothing(monkeypatch, capsys):
     assert not config.key_file().exists()
     output = capsys.readouterr().out
     assert "Couldn't reach Garmin" in output
-    assert "didn't accept" not in output
+    assert "The key wasn't saved." not in output
 
 
 def not_json(api_key=None):
@@ -153,7 +154,7 @@ def test_non_json_reply_explains_and_saves_nothing(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "wasn't JSON" in output
     assert "Couldn't reach" not in output
-    assert "didn't accept" not in output
+    assert "The key wasn't saved." not in output
 
 
 def test_check_reports_non_json_reply(monkeypatch, capsys):
