@@ -53,6 +53,9 @@ def aerobic_decoupling(
     timeline: Timeline, skip_s: int = 0, *, prefer_power: bool = True
 ) -> dict:
     channel, pairs = select_channel(timeline, skip_s, prefer_power=prefer_power)
+    if channel is None and skip_s:
+        # The whole activity may fall inside the skipped warmup.
+        channel, _ = select_channel(timeline, 0, prefer_power=prefer_power)
     if channel is None:
         return {
             "not_computed": "The file has no power or speed samples with heart "

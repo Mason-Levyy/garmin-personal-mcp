@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `garmin_analyze_activity` no longer invents fastest times across long gaps
+  between recorded samples, merges samples that share a second instead of
+  dropping one, and says when an activity is shorter than the skipped warmup
+  rather than claiming it has no speed or heart rate.
+- Laps that leave out their sub-sport take it from the session, so pool swims
+  recorded that way no longer get fastest distances.
+- An empty FIT file is reported as unreadable instead of as having no laps.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

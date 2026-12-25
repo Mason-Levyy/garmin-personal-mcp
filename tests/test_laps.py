@@ -282,3 +282,15 @@ def test_a_lap_starting_at_a_session_boundary_belongs_to_the_next_session(client
     )
     (row,) = laps.get_activity_laps(client, 123)
     assert row["sport"] == "running"
+
+
+def test_a_lap_without_sub_sport_takes_its_sessions_of_the_same_sport(client):
+    swimming, lap_swimming, running = 5, 17, 1
+    client.downloads[123] = activity_with_sessions(
+        [{2: 900, 7: 3000000, 5: swimming, 6: lap_swimming}],
+        lap_values({25: swimming, 39: 0xFF}),
+        lap_values({254: 1, 25: running, 39: 0xFF}),
+    )
+    swim, run = laps.get_activity_laps(client, 123)
+    assert swim["sub_sport"] == "lap_swimming"
+    assert "sub_sport" not in run

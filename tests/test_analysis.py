@@ -429,6 +429,39 @@ def test_best_efforts_include_distances():
     )
 
 
+def test_a_long_recording_gap_makes_up_no_distances():
+    samples = [record(0, hr=140, distance=0), record(1200, hr=140, distance=300000)]
+    timer_ran_throughout = []
+    seconds = timeline.build(records_in(fit_with(samples)), timer_ran_throughout)
+    assert seconds.channels["distance"][59] is not None
+    assert seconds.channels["distance"][60:1200] == [None] * 1140
+    assert efforts.fastest_distances(seconds) == []
+
+
+def test_fastest_distances_allow_a_short_recording_gap():
+    offsets = [*range(100), *range(190, 400)]
+    samples = [record(t, distance=t * 300) for t in offsets]
+    seconds = timeline.build(records_in(fit_with(samples)), [])
+    fastest = efforts.fastest_distances(seconds)
+    assert [e["distance_m"] for e in fastest] == [400, 1000]
+    assert fastest[1]["time_s"] == 334
+
+
+def test_records_sharing_a_second_are_merged():
+    seconds = seconds_of(
+        [record(0, hr=140), record(0, power=200), record(1, hr=141, power=210)]
+    )
+    assert seconds.channels["heart_rate"] == [140, 141]
+    assert seconds.channels["power"] == [200, 210]
+
+
+def test_an_activity_shorter_than_the_warmup_says_so():
+    samples = [record(t, hr=140, speed=3000) for t in range(500)]
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "Only 0 s after the first 600 s" in result["not_computed"]
+    assert "decoupling_skip_s" in result["not_computed"]
+
+
 def test_decoupling_leaves_out_the_warmup():
     warmup = [record(t, hr=170, speed=3000) for t in range(600)]
     rest = [record(t + 600, hr=140, speed=3000) for t in range(1800)]

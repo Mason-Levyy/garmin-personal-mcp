@@ -2,7 +2,7 @@ from itertools import accumulate
 
 from .fit import iso_time
 from .laps import pace_s_per_km
-from .timeline import Timeline
+from .timeline import MAX_FILL_S, Timeline
 
 DURATIONS_S = (5, 60, 300, 1200, 3600)
 DISTANCES_M = (400, 1000, 1609.344, 5000, 10000, 21097.5, 42195)
@@ -25,8 +25,10 @@ def best_window(values: list[float | None], duration: int) -> tuple[float, int] 
 
 
 def fastest_cover(
-    points: list[tuple[int, float]], target: float
+    points: list[tuple[int, float]], target: float, empty_before: list[int]
 ) -> tuple[int, int] | None:
+    """A long gap between records leaves seconds without a distance. An effort
+    mostly made of those would report the gap's length, not a time for target."""
     best = None
     end = 0
     for index, start_distance in points:
@@ -35,6 +37,9 @@ def fastest_cover(
         if end == len(points):
             break
         seconds = points[end][0] - index
+        empty = empty_before[points[end][0]] - empty_before[index]
+        if empty > max(MAX_FILL_S, seconds // 100):
+            continue
         if seconds > 0 and (best is None or seconds < best[0]):
             best = (seconds, index)
     return best
@@ -62,16 +67,17 @@ def fastest_distances(timeline: Timeline) -> list[dict]:
         for seg_start, seg_end in timeline.segments()
         if len(points := segment_distances(timeline, seg_start, seg_end)) >= 2
     ]
+    empty_before = [0, *accumulate(d is None for d in timeline.channels["distance"])]
     found = []
     for target in DISTANCES_M:
         candidates = [
             cover
             for points in segments
             if points[-1][1] - points[0][1] >= target
-            and (cover := fastest_cover(points, target)) is not None
+            and (cover := fastest_cover(points, target, empty_before)) is not None
         ]
         if not candidates:
-            break
+            continue
         seconds, start = min(candidates, key=lambda item: item[0])
         found.append(
             {
