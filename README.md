@@ -412,19 +412,17 @@ vulnerabilities privately. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Thank you
 
-Thanks to everyone who has helped with this project so far:
+Thanks to everyone who has contributed code to this project:
 
-- [bedesv](https://github.com/bedesv) for the Docker image and MCP Python SDK 2
-  support
-- [fabriziodebortoli](https://github.com/fabriziodebortoli) for the VO2 Max tool
-- [cgazeredo](https://github.com/cgazeredo) for the activity types tool,
-  proposing the FIT file analysis, and testing it on hundreds of real activities
-- [fprosper](https://github.com/fprosper) for the FIT file decoder, per-lap
-  data, and testing the FIT file analysis
-- [gmann14](https://github.com/gmann14) for clearer errors and command-line
-  warnings
-- [marcolondon](https://github.com/marcolondon) for suggesting that downloads
-  stay inside one folder
+<a href="https://github.com/Mason-Levyy/garmin-personal-mcp/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Mason-Levyy/garmin-personal-mcp" alt="Contributors to garmin-personal-mcp">
+</a>
+
+Thanks also to [cgazeredo](https://github.com/cgazeredo) and
+[fprosper](https://github.com/fprosper) for testing the FIT file analysis on
+hundreds of their own activities, and to
+[marcolondon](https://github.com/marcolondon) for suggesting that downloads stay
+inside one folder.
 
 ## Support the project
 
