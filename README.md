@@ -388,8 +388,8 @@ program.
 - Most tools map to one endpoint on `personal.connectapi.garmin.com`.
   `garmin_get_day` combines several, and `garmin_get_activity_laps` and
   `garmin_analyze_activity` read the activity's FIT file in memory. The
-  analysis also fetches your account's heart rate zones when the file has
-  heart rate samples but no usable zones from the watch.
+  analysis also fetches your account's heart rate zones when the laps it
+  covers have heart rate samples but no usable zones from the watch.
 - Ranges longer than an endpoint's documented maximum are fetched in
   consecutive windows and concatenated.
 - Bulky per-minute sample arrays are dropped by default to keep responses
