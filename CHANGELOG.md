@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
   captive portal in place of Garmin's reply, or a request Garmin refuses even
   though it accepts the key. `auth` no longer says a key was rejected when
   Garmin had an outage.
+- A key file or token cache that can't be read or written is named as the
+  problem, instead of a connection error or a crash.
 - A key with a line break, curly quote or invisible space in it gets a message
   saying so, instead of a connection error or a crash.
 - Errors from Garmin are cut to 500 characters, so a gateway's HTML

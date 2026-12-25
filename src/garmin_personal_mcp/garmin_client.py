@@ -37,6 +37,10 @@ class TokenResponseError(GarminPersonalApiError):
     pass
 
 
+class LocalFileError(GarminPersonalApiError):
+    pass
+
+
 def error_text(exc: GarminPersonalApiError) -> str:
     """HttpError's message holds the whole response body, which can be a
     gateway's full HTML page."""
@@ -88,6 +92,16 @@ def usable_key(api_key: str | None) -> str:
         raise ApiKeyError(
             f"No usable Garmin Personal API key was found. {RECONNECT_HINT}"
         ) from exc
+    except UnicodeDecodeError as exc:
+        raise LocalFileError(
+            f"The key file {config.key_file()} isn't UTF-8 text, which PowerShell's "
+            "> can cause. Run `garmin-personal-mcp auth` to save the key again."
+        ) from exc
+    except OSError as exc:
+        raise LocalFileError(
+            f"Couldn't read the key file {config.key_file()}: {exc.strerror}. "
+            "Check its permissions."
+        ) from exc
     # The key travels in an HTTP header, which can't hold these: a line break
     # would be reported as a connection problem, and a curly quote would crash.
     if not (key.isascii() and key.isprintable()):
@@ -125,6 +139,14 @@ def bearer_token(
         raise ApiKeyError(message) from exc
     except GarminPersonalApiError as exc:
         raise TokenResponseError(f"{exc} {NOT_JSON_HINT}") from exc
+    # requests' connection errors subclass OSError too, without a filename.
+    except OSError as exc:
+        if exc.filename is None:
+            raise
+        raise LocalFileError(
+            f"Couldn't use the token cache {exc.filename}: {exc.strerror}. "
+            "Check its permissions."
+        ) from exc
     return token.access_token
 
 

@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 
 import pytest
+import requests
 from conftest import http_error
 from garmin_personal_api import GarminPersonalApiError, HttpError
 
-from garmin_personal_mcp import auth, garmin_client
+from garmin_personal_mcp import auth, config, garmin_client
 
 
 @dataclass
@@ -164,3 +165,36 @@ def test_long_error_bodies_are_truncated():
     assert text.startswith("GET /fake returned HTTP 503")
     assert text.endswith("(truncated)")
     assert len(text) < 600
+
+
+def unreadable(path):
+    # chmod doesn't stop root, which CI containers often run as; a directory
+    # in the file's place fails for everyone.
+    path.mkdir(parents=True)
+
+
+def test_an_unreadable_key_file_is_named(authenticator, monkeypatch):
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    unreadable(config.key_file())
+    with pytest.raises(garmin_client.LocalFileError, match="Couldn't read the key"):
+        garmin_client.call(lambda c: None)
+
+
+def test_a_key_file_that_is_not_utf8_says_how_to_fix_it(authenticator, monkeypatch):
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    config.key_file().parent.mkdir(parents=True)
+    config.key_file().write_bytes("the-key".encode("utf-16"))
+    with pytest.raises(garmin_client.LocalFileError, match="isn't UTF-8.*mcp auth"):
+        garmin_client.call(lambda c: None)
+
+
+def test_an_unusable_token_cache_is_named(authenticator):
+    authenticator.failure = PermissionError(13, "Permission denied", "/cache")
+    with pytest.raises(garmin_client.LocalFileError, match="token cache /cache"):
+        garmin_client.call(lambda c: None)
+
+
+def test_connection_errors_pass_through(authenticator):
+    authenticator.failure = requests.ConnectionError("refused")
+    with pytest.raises(requests.ConnectionError):
+        garmin_client.call(lambda c: None)
