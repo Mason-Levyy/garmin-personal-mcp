@@ -8,11 +8,17 @@ on:
     types: [published]
 
 jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   # On a push to main, tag+release iff pyproject.toml's version is new (i.e.
   # this push was a version bump, not some other change that happened to
   # touch pyproject.toml). The `release` trigger runs when a human cuts a
   # release by hand instead. Either way, `publish` below does the real work.
   tag-release:
+    needs: [checks]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -48,8 +54,8 @@ jobs:
             --generate-notes
 
   publish:
-    needs: [tag-release]
-    if: always() && (github.event_name == 'release' || needs.tag-release.outputs.created == 'true')
+    needs: [checks, tag-release]
+    if: always() && needs.checks.result == 'success' && (github.event_name == 'release' || needs.tag-release.outputs.created == 'true')
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
