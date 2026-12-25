@@ -410,6 +410,16 @@ the Personal API. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, style, and
 the PR checklist, and [SECURITY.md](SECURITY.md) for how to report
 vulnerabilities privately. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
+## Thank you
+
+Thank you to everyone who has contributed to this project. You are appreciated!
+
+<a href="https://github.com/Mason-Levyy/garmin-personal-mcp/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Mason-Levyy/garmin-personal-mcp" alt="Contributors to garmin-personal-mcp">
+</a>
+
+Thank you as well to [marcolondon](https://github.com/marcolondon).
+
 ## Support the project
 
 If this server saves you time, please
