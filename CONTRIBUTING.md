@@ -119,8 +119,12 @@ publishes `server.json` to the MCP Registry.
 
 If CI fails there, nothing is tagged or published. Merge a fix to `main`
 without bumping the version again: every push to `main` releases the version in
-`pyproject.toml` if it has no tag yet. You can also publish a GitHub release by
-hand, with a tag that matches that version.
+`pyproject.toml` if it has no tag yet. If a later job fails, the tag exists, so
+use **Re-run failed jobs** instead.
+
+You can also publish a GitHub release by hand, with a tag that matches that
+version. Its tag exists from the start, so if its checks fail, delete the
+release and the tag before merging the fix.
 
 The Docker image is published only from releases. After PyPI succeeds,
 `publish.yml` calls `.github/workflows/docker.yml` with the release tag. That
