@@ -198,12 +198,12 @@ def build_legs(
     leg is built on its own; together, the last record of one leg would stretch
     across the sport in between."""
     joined = Timeline()
-    ordered = sorted(legs)
-    starts = [windows[0][0] for windows in ordered]
-    for windows, next_start in zip(ordered, [*starts[1:], math.inf], strict=True):
+    ordered = sorted(sorted(windows) for windows in legs)
+    next_starts = [*(windows[0][0] for windows in ordered[1:]), math.inf]
+    for windows, next_start in zip(ordered, next_starts, strict=False):
         # Lap starts are whole seconds and lengths aren't, so a leg can seem to
         # end just after the next one starts.
-        end = min(windows[-1][1], next_start)
+        end = min(max(end for _, end in windows), next_start)
         leg = [r for r in records(source, windows) if r[fit.TIMESTAMP] < end]
         joined.append(build(leg, stops, end=int(end)))
     return joined

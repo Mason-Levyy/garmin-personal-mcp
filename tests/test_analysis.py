@@ -783,3 +783,26 @@ def test_a_pause_inside_a_leg_still_counts():
         [START + 50],
     )
     assert seconds.segments() == [(0, 50), (50, 70)]
+
+
+def test_a_sport_whose_laps_have_no_length_has_no_samples(client):
+    no_elapsed_time = lap_values({2: START, 7: NONE32, 25: RUNNING})
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=150) for t in range(200)],
+            [
+                no_elapsed_time,
+                lap_values({254: 1, 2: START + 100, 7: 100000, 25: CYCLING}),
+            ],
+        ),
+    )
+    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 0
+
+
+def test_laps_listed_out_of_order_keep_all_their_time(client):
+    samples = [record(t, hr=150) for t in range(600)]
+    client.downloads[123] = multisport_file(
+        samples, [(200, 200, RUNNING), (0, 200, RUNNING), (400, 200, CYCLING)]
+    )
+    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 400
