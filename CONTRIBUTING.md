@@ -55,7 +55,7 @@ To exercise the server against a real account, follow the
 | `src/garmin_personal_mcp/auth.py` | The `auth` command |
 | `src/garmin_personal_mcp/config.py` | Env vars and paths |
 | `src/garmin_personal_mcp/cli.py` | `garmin-personal-mcp` entry point |
-| `tests/` | Pytest suite with synthetic JSON fixtures |
+| `tests/` | Pytest suite with synthetic JSON fixtures and generated FIT files |
 
 ## Making changes
 
