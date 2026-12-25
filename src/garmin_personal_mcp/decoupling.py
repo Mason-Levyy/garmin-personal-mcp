@@ -27,13 +27,11 @@ def select_channel(
     if not prefer_power:
         channels = ("speed", "power")
     candidates = [(ch, paired_samples(timeline, ch, skip_s)) for ch in channels]
-    for channel, pairs in candidates:
-        if len(pairs) >= MIN_STEADY_S and any(value for value, _ in pairs):
+    moving = [(ch, pairs) for ch, pairs in candidates if any(v for v, _ in pairs)]
+    for channel, pairs in moving:
+        if len(pairs) >= MIN_STEADY_S:
             return channel, pairs
-    for channel, pairs in candidates:
-        if any(value for value, _ in pairs):
-            return channel, pairs
-    return None, []
+    return max(moving, key=lambda candidate: len(candidate[1]), default=(None, []))
 
 
 def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
@@ -49,31 +47,36 @@ def half(channel: str, pairs: list[tuple[float, float]]) -> tuple[dict, float]:
     return summary, output / heart_rate
 
 
+def why_too_short(timeline: Timeline, skip_s: int, *, prefer_power: bool) -> str:
+    channel, whole_activity = select_channel(timeline, 0, prefer_power=prefer_power)
+    if channel is None:
+        return (
+            "The file has no power or speed samples with heart rate, so "
+            "decoupling can't be computed."
+        )
+    if len(whole_activity) < MIN_STEADY_S:
+        return (
+            f"Only {len(whole_activity)} s have both {channel} and heart rate; "
+            f"decoupling needs at least {MIN_STEADY_S} s of steady effort."
+        )
+    smaller_skip = "A smaller decoupling_skip_s keeps more of a short activity."
+    pairs = paired_samples(timeline, channel, skip_s)
+    if pairs and not any(value for value, _ in pairs):
+        return f"The {channel} is zero after the first {skip_s} s. {smaller_skip}"
+    return (
+        f"Only {len(pairs)} s after the first {skip_s} s have both {channel} and "
+        f"heart rate; decoupling needs at least {MIN_STEADY_S} s of steady effort. "
+        f"{smaller_skip}"
+    )
+
+
 def aerobic_decoupling(
     timeline: Timeline, skip_s: int = 0, *, prefer_power: bool = True
 ) -> dict:
     channel, pairs = select_channel(timeline, skip_s, prefer_power=prefer_power)
-    if channel is None and skip_s:
-        # The whole activity may fall inside the skipped warmup.
-        channel, _ = select_channel(timeline, 0, prefer_power=prefer_power)
-    if channel is None:
-        return {
-            "not_computed": "The file has no power or speed samples with heart "
-            "rate, so decoupling can't be computed."
-        }
-    if len(pairs) < MIN_STEADY_S:
-        whole_activity = paired_samples(timeline, channel, 0)
-        if len(whole_activity) >= MIN_STEADY_S:
-            return {
-                "not_computed": f"Only {len(pairs)} s after the first {skip_s} s have "
-                f"both {channel} and heart rate; decoupling needs at least "
-                f"{MIN_STEADY_S} s of steady effort. A smaller decoupling_skip_s "
-                "keeps more of a short activity."
-            }
-        return {
-            "not_computed": f"Only {len(whole_activity)} s have both {channel} and heart "
-            f"rate; decoupling needs at least {MIN_STEADY_S} s of steady effort."
-        }
+    if channel is None or len(pairs) < MIN_STEADY_S:
+        reason = why_too_short(timeline, skip_s, prefer_power=prefer_power)
+        return {"not_computed": reason}
     middle = len(pairs) // 2
     first, first_ratio = half(channel, pairs[:middle])
     second, second_ratio = half(channel, pairs[middle:])
