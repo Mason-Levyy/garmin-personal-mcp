@@ -527,6 +527,36 @@ def test_decoupling_without_enough_time_after_the_warmup_says_how_to_fix_it():
     assert "decoupling_skip_s" in result["not_computed"]
 
 
+def test_a_power_meter_that_dies_does_not_hide_the_shorter_skip():
+    samples = [
+        *steady(12, 150, power=200),
+        *(record(t, hr=150, speed=3000) for t in range(720, 1500)),
+    ]
+    seconds = seconds_of(samples)
+    result = decoupling.aerobic_decoupling(seconds, 600)
+    assert "Only 900 s after the first 600 s have both speed" in result["not_computed"]
+    assert "decoupling_skip_s" in result["not_computed"]
+    assert decoupling.aerobic_decoupling(seconds, 300)["metric"] == "speed:hr"
+
+
+def test_a_short_activity_names_the_channel_with_the_most_samples():
+    samples = [
+        *steady(5, 150, power=200),
+        *(record(t, hr=150, speed=3000) for t in range(300, 900)),
+    ]
+    result = decoupling.aerobic_decoupling(seconds_of(samples))
+    assert "Only 900 s have both speed" in result["not_computed"]
+
+
+def test_standing_still_after_the_warmup_is_not_reported_as_missing_speed():
+    samples = [
+        record(t, hr=150, speed=speed)
+        for t, speed in enumerate([3000] * 600 + [0] * 1300)
+    ]
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "The speed is zero after the first 600 s" in result["not_computed"]
+
+
 def test_zone_floors_follow_the_sport_then_default():
     zone_sets = load_fixture("heart_rate_zones.json")
     assert zones.floors_for(zone_sets, "running") == [110, 130, 150, 165, 185]
@@ -741,33 +771,3 @@ def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
         ]
     )
     assert stops == [START + 200, START + 400]
-
-
-def test_a_power_meter_that_dies_does_not_hide_the_shorter_skip():
-    samples = [
-        *steady(12, 150, power=200),
-        *(record(t, hr=150, speed=3000) for t in range(720, 1500)),
-    ]
-    seconds = seconds_of(samples)
-    result = decoupling.aerobic_decoupling(seconds, 600)
-    assert "Only 900 s after the first 600 s have both speed" in result["not_computed"]
-    assert "decoupling_skip_s" in result["not_computed"]
-    assert decoupling.aerobic_decoupling(seconds, 300)["metric"] == "speed:hr"
-
-
-def test_a_short_activity_names_the_channel_with_the_most_samples():
-    samples = [
-        *steady(5, 150, power=200),
-        *(record(t, hr=150, speed=3000) for t in range(300, 900)),
-    ]
-    result = decoupling.aerobic_decoupling(seconds_of(samples))
-    assert "Only 900 s have both speed" in result["not_computed"]
-
-
-def test_standing_still_after_the_warmup_is_not_reported_as_missing_speed():
-    samples = [
-        record(t, hr=150, speed=speed)
-        for t, speed in enumerate([3000] * 600 + [0] * 1300)
-    ]
-    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
-    assert "The speed is zero after the first 600 s" in result["not_computed"]
