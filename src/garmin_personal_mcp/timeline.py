@@ -67,14 +67,15 @@ def records(
     source: Iterable[fit.FieldValues],
     windows: list[tuple[float, float]] | None = None,
 ) -> list[fit.FieldValues]:
-    kept = []
+    # Some files split one second's fields over two records.
+    by_second: dict[int, fit.FieldValues] = {}
     for record in source:
         timestamp = record.get(fit.TIMESTAMP)
         if not isinstance(timestamp, int):
             continue
         if windows is None or any(start <= timestamp < end for start, end in windows):
-            kept.append(record)
-    return sorted(kept, key=lambda record: record[fit.TIMESTAMP])
+            by_second[timestamp] = {**by_second.get(timestamp, {}), **record}
+    return [by_second[timestamp] for timestamp in sorted(by_second)]
 
 
 def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
@@ -131,7 +132,7 @@ def _distance_step(
     start_distance: float | None, next_record: fit.FieldValues, span: int
 ) -> float | None:
     next_distance = channel_values(next_record).get("distance")
-    if span <= 1 or start_distance is None or next_distance is None:
+    if not 1 < span <= MAX_FILL_S or start_distance is None or next_distance is None:
         return None
     if next_distance < start_distance:
         return None
@@ -154,8 +155,6 @@ def build(
         if index + 1 < len(records):
             following = records[index + 1][fit.TIMESTAMP]
             gap = following - record[fit.TIMESTAMP]
-            if gap == 0:
-                continue
             if is_pause(record[fit.TIMESTAMP], following, stops):
                 next_paused = True
             else:
@@ -182,8 +181,12 @@ def build(
                 value = values.get(name)
                 if second >= MAX_FILL_S:
                     value = None
-                if name == "distance" and distance_step is not None:
-                    value = values["distance"] + distance_step * second
+                if name == "distance" and second > 0:
+                    # Holding a cumulative total flat would make it jump at the
+                    # next record, as if that distance took one second.
+                    value = None
+                    if distance_step is not None:
+                        value = values["distance"] + distance_step * second
                 series.append(value)
         paused = next_paused
     return timeline

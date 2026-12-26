@@ -6,6 +6,8 @@ from fit_files import (
     LAP,
     LAP_LAYOUT,
     RECORD,
+    SESSION,
+    SESSION_LAYOUT,
     TIME_IN_ZONE,
     UINT32,
     definition,
@@ -429,6 +431,85 @@ def test_best_efforts_include_distances():
     )
 
 
+def timer_ran_throughout(samples):
+    return timeline.build(records_in(fit_with(samples)), [])
+
+
+def fastest_times(samples):
+    fastest = efforts.fastest_distances(timer_ran_throughout(samples))
+    return {effort["distance_m"]: effort["time_s"] for effort in fastest}
+
+
+@pytest.mark.parametrize(("gap_s", "gap_m"), [(1200, 3000), (1200, 12000), (120, 600)])
+def test_a_long_recording_gap_makes_up_no_distances(gap_s, gap_m):
+    samples = [record(0, distance=0), record(gap_s, distance=gap_m * 100)]
+    distances = timer_ran_throughout(samples).channels["distance"]
+    assert distances == [0, *[None] * (gap_s - 1), gap_m]
+    assert fastest_times(samples) == {}
+
+
+def test_long_efforts_survive_a_long_recording_gap():
+    metres_per_s = 4
+    offsets = [*range(1000), *range(1200, 3000)]
+    samples = [record(t, distance=t * metres_per_s * 100) for t in offsets]
+    assert fastest_times(samples)[10000] == 2500
+
+
+def test_distances_recorded_only_on_some_seconds_still_give_times():
+    samples = [record(t, hr=140) for t in range(600)]
+    for t in range(0, 600, 3):
+        samples[t] = record(t, hr=140, distance=t * 400)
+    assert fastest_times(samples) == {400: 102, 1000: 252, 1609.344: 405}
+
+
+def test_a_record_without_distance_does_not_shorten_a_time():
+    samples = [record(0, distance=0), record(50, hr=140), record(100, distance=100000)]
+    assert fastest_times(samples) == {1000: 100}
+
+
+def test_records_sharing_a_second_are_merged():
+    seconds = seconds_of(
+        [record(0, hr=140), record(0, power=200), record(1, hr=141, power=210)]
+    )
+    assert seconds.channels["heart_rate"] == [140, 141]
+    assert seconds.channels["power"] == [200, 210]
+
+
+def test_an_activity_too_short_even_without_the_warmup_says_so():
+    samples = [record(t, hr=140, speed=3000) for t in range(500)]
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "Only 500 s have both speed and heart rate" in result["not_computed"]
+    assert "decoupling_skip_s" not in result["not_computed"]
+
+
+def test_the_seconds_counted_belong_to_the_channel_named():
+    samples = [record(t, hr=140, speed=5000) for t in range(1100)]
+    for t in range(10):
+        samples[t] = record(t, hr=140, speed=5000, power=200)
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "Only 1100 s have both speed and heart rate" in result["not_computed"]
+
+
+def test_pool_swims_named_only_by_the_session_leave_out_fastest_distances(client):
+    swimming, lap_swimming = 5, 17
+    samples = [record(t, speed=1000, distance=t * 100) for t in range(600)]
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(1, RECORD, FULL_RECORD_LAYOUT),
+            definition(3, SESSION, SESSION_LAYOUT),
+            *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
+            message(0, LAP_LAYOUT, lap_values({25: swimming, 39: 0xFF})),
+            message(
+                3, SESSION_LAYOUT, {2: START, 7: 600000, 5: swimming, 6: lap_swimming}
+            ),
+        ),
+    )
+    best = analysis.analyze_activity(client, 123)["best_efforts"]
+    assert "distances" not in best
+
+
 def test_decoupling_leaves_out_the_warmup():
     warmup = [record(t, hr=170, speed=3000) for t in range(600)]
     rest = [record(t + 600, hr=140, speed=3000) for t in range(1800)]
@@ -444,6 +525,36 @@ def test_decoupling_leaves_out_the_warmup():
 def test_decoupling_without_enough_time_after_the_warmup_says_how_to_fix_it():
     result = decoupling.aerobic_decoupling(seconds_of(steady(25, 150)), 600)
     assert "decoupling_skip_s" in result["not_computed"]
+
+
+def test_a_power_meter_that_dies_does_not_hide_the_shorter_skip():
+    samples = [
+        *steady(12, 150, power=200),
+        *(record(t, hr=150, speed=3000) for t in range(720, 1500)),
+    ]
+    seconds = seconds_of(samples)
+    result = decoupling.aerobic_decoupling(seconds, 600)
+    assert "Only 900 s after the first 600 s have both speed" in result["not_computed"]
+    assert "decoupling_skip_s" in result["not_computed"]
+    assert decoupling.aerobic_decoupling(seconds, 300)["metric"] == "speed:hr"
+
+
+def test_a_short_activity_names_the_channel_with_the_most_samples():
+    samples = [
+        *steady(5, 150, power=200),
+        *(record(t, hr=150, speed=3000) for t in range(300, 900)),
+    ]
+    result = decoupling.aerobic_decoupling(seconds_of(samples))
+    assert "Only 900 s have both speed" in result["not_computed"]
+
+
+def test_standing_still_after_the_warmup_is_not_reported_as_missing_speed():
+    samples = [
+        record(t, hr=150, speed=speed)
+        for t, speed in enumerate([3000] * 600 + [0] * 1300)
+    ]
+    result = decoupling.aerobic_decoupling(seconds_of(samples), 600)
+    assert "The speed is zero after the first 600 s" in result["not_computed"]
 
 
 def test_zone_floors_follow_the_sport_then_default():

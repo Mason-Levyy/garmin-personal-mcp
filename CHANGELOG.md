@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `garmin_analyze_activity` no longer invents fastest times across long gaps
+  between recorded samples or past a sample without a distance, merges samples
+  that share a second instead of dropping one, and says when an activity is too
+  short for decoupling rather than claiming it has no speed or heart rate.
+  `series` points inside a gap of over a minute no longer carry a made-up
+  `distance_m`.
+- Laps that leave out their sub-sport take it from the session, so pool swims
+  recorded that way no longer get fastest distances.
+- An empty FIT file is reported as unreadable instead of as having no laps.
 - `garmin_analyze_activity` no longer joins separate legs of one sport in a
   multisport file, such as the two runs of a duathlon. The time between them
   counted toward `timer_s`, and best efforts and fastest times could span it.

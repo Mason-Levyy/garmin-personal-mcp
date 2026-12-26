@@ -249,7 +249,7 @@ def test_a_sport_the_file_lacks_lists_the_ones_it_has(client):
     client.downloads[123] = activity_with_laps(
         lap_values({25: 2}), lap_values({254: 1, 25: 1})
     )
-    with pytest.raises(laps.LapsError, match="Its laps are: cycling, running"):
+    with pytest.raises(laps.LapsError, match="cycling, running. Pass one of those.$"):
         laps.get_activity_laps(client, 123, sport="run")
 
 
@@ -282,3 +282,15 @@ def test_a_lap_starting_at_a_session_boundary_belongs_to_the_next_session(client
     )
     (row,) = laps.get_activity_laps(client, 123)
     assert row["sport"] == "running"
+
+
+def test_a_lap_without_sub_sport_takes_its_sessions_of_the_same_sport(client):
+    swimming, lap_swimming, running = 5, 17, 1
+    client.downloads[123] = activity_with_sessions(
+        [{2: 900, 7: 3000000, 5: swimming, 6: lap_swimming}],
+        lap_values({25: swimming, 39: 0xFF}),
+        lap_values({254: 1, 25: running, 39: 0xFF}),
+    )
+    swim, run = laps.get_activity_laps(client, 123)
+    assert swim["sub_sport"] == "lap_swimming"
+    assert "sub_sport" not in run

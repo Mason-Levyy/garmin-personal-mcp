@@ -226,7 +226,7 @@ def laps_of_sport(rows: list[dict], sport: str, activity_id: int) -> list[dict]:
         raise LapsError(
             f"Activity {activity_id} has no laps with sport '{sport}'. "
             f"Its laps are: {', '.join(str(name) for name in sports)}. "
-            "Pass one of those, or leave sport out for every lap."
+            "Pass one of those."
         )
     return kept
 
@@ -334,6 +334,11 @@ def lap_row(
             row[name] = enum_name(name, names, message[field])
     if "sport" not in row:
         add_session_sport(row, session_of(sessions, message.get(START_TIME)))
+    elif "sub_sport" not in row:
+        from_session: dict = {}
+        add_session_sport(from_session, session_of(sessions, message.get(START_TIME)))
+        if from_session.get("sport") == row["sport"] and "sub_sport" in from_session:
+            row["sub_sport"] = from_session["sub_sport"]
     for field, name, scale in LAP_FIELDS:
         if field not in message:
             continue

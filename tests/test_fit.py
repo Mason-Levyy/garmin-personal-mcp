@@ -183,3 +183,8 @@ def test_ignores_array_typed_timestamp_field_without_crashing():
     )
     (rec,) = fit.messages(data, RECORD)
     assert rec[3] == 130
+
+
+def test_an_empty_file_is_an_error():
+    with pytest.raises(fit.FitDecodeError, match="empty"):
+        fit.read_messages(b"", {fit.LAP_MESSAGE})

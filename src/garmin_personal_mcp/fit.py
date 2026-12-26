@@ -82,6 +82,8 @@ def read_messages(
 def _all_files(
     data: bytes, global_numbers: set[int]
 ) -> Iterator[tuple[int, FieldValues]]:
+    if not data:
+        raise FitDecodeError("it's empty")
     offset = 0
     while offset < len(data):
         if data[offset + 8 : offset + 12] != FIT_SIGNATURE:
