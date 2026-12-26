@@ -113,9 +113,20 @@ version fields and the OCI image tag in `server.json`, `version` in
 `plugin/.claude-plugin/plugin.json`, and the `garmin-personal-mcp==X.Y.Z` pin
 in `plugin/.mcp.json` together (CI fails if they drift), move the
 **Unreleased** section of `CHANGELOG.md` under the new version, and merge to
-`main`. The publish workflow tags `vX.Y.Z`, creates a GitHub release, publishes
-to PyPI via trusted publishing, pushes the Docker image, and then publishes
-`server.json` to the MCP Registry.
+`main`. The publish workflow runs CI, tags `vX.Y.Z`, creates a GitHub release,
+publishes to PyPI via trusted publishing, pushes the Docker image, and then
+publishes `server.json` to the MCP Registry.
+
+If CI fails there, nothing is tagged or published. Merge a fix to `main`
+without bumping the version again: every push to `main` releases the version in
+`pyproject.toml` if it has no tag yet. If a later job fails, the tag exists, so
+use **Re-run failed jobs** for a temporary failure, such as a registry outage.
+Later jobs check out the tag, so a failure that needs a code change needs a new
+version.
+
+You can also publish a GitHub release by hand, with a tag that matches that
+version. Its tag exists from the start, so if the tag doesn't match or
+its checks fail, delete the release and the tag before merging the fix.
 
 The Docker image is published only from releases. After PyPI succeeds,
 `publish.yml` calls `.github/workflows/docker.yml` with the release tag. That
@@ -124,8 +135,7 @@ and that the `io.modelcontextprotocol.server.name` label matches
 `server.json`, and pushes amd64 and arm64 images tagged `X.Y.Z` and `latest`,
 using the built-in `GITHUB_TOKEN`. The tag must match the package version. The
 direct call is needed because releases created with `GITHUB_TOKEN` don't
-trigger other workflows. If the Docker job fails, re-run it from the Publish
-run once the cause is fixed; PyPI is already done.
+trigger other workflows.
 
 The MCP Registry lists both the PyPI package and the image, and it checks that
 each exists when `server.json` is published, so the Registry job runs only
@@ -134,8 +144,8 @@ run.
 
 The image name is `ghcr.io/<owner>/<repository>` in lowercase, so forks
 publish to their own namespace. Pull requests that touch the Dockerfile,
-`.dockerignore`, `pyproject.toml`, or the Docker workflow build an amd64 image
-and run the same version check without publishing.
+`.dockerignore`, `pyproject.toml`, `server.json`, or the Docker workflow build
+an amd64 image and run the same version and label checks without publishing.
 
 The container paths (`/home/garmin/.config/garmin`,
 `/home/garmin/Downloads/garmin`), uid 1000, and the entrypoint are public

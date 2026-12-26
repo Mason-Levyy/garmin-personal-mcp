@@ -6,6 +6,7 @@ on:
       - Dockerfile
       - .dockerignore
       - pyproject.toml
+      - server.json
       - .github/workflows/docker.yml
   workflow_call:
     inputs:
