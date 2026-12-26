@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--http --host ::1` accepts requests addressed to `[::1]`, which were
+  refused with "Invalid Host header". `localhost` already worked.
 - Connection errors name the actual problem: an empty
   `GARMIN_PERSONAL_API_KEY` hiding the saved key, a web page from a proxy or
   captive portal in place of Garmin's reply, or a request Garmin refuses even

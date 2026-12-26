@@ -13,6 +13,12 @@ def test_transport_security_accepts_an_extra_host_on_any_port():
     assert "https://box.example.ts.net:*" in settings.allowed_origins
 
 
+def test_transport_security_accepts_ipv6_loopback():
+    settings = cli.transport_security([])
+    assert "[::1]:*" in settings.allowed_hosts
+    assert "http://[::1]:*" in settings.allowed_origins
+
+
 def test_check_only_applies_to_auth(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["garmin-personal-mcp", "--check"])
     with pytest.raises(SystemExit) as exit_info:
