@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 ### Added
 
 - `GARMIN_MCP_TOOLS` limits which tools the server offers, for clients where
@@ -239,7 +241,8 @@ All notable changes to this project are documented here. The format follows
 - Streamable HTTP transport (`--http`), with `--allowed-host` for running
   behind a reverse proxy.
 
-[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Mason-Levyy/garmin-personal-mcp/compare/v0.3.0...v0.4.0
