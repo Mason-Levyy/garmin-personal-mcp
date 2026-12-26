@@ -65,7 +65,8 @@ The package is `src/garmin_personal_mcp/`. A tool call flows top to bottom:
   sample arrays).
 - `garmin_client.py` resolves the key, exchanges it for a bearer token, and
   runs an operation with one retry on 401. `auth.py` is the `auth` command,
-  and `config.py` reads env vars and paths.
+  and `config.py` reads env vars and paths. `tool_groups.py` names the groups
+  `GARMIN_MCP_TOOLS` can select; every tool belongs to at least one.
 
 ## Rules that aren't obvious from one file
 
@@ -110,7 +111,8 @@ warning. Their public surface is:
 - Tool names, parameter names, defaults, and the shape of what tools return.
 - CLI commands and flags (`garmin-personal-mcp`, `serve`, `auth`, `--check`,
   `--http`, `--host`, `--port`, `--allowed-host`).
-- Environment variables (`GARMIN_PERSONAL_API_KEY`, `GARMIN_MCP_DOWNLOAD_DIR`).
+- Environment variables (`GARMIN_PERSONAL_API_KEY`, `GARMIN_MCP_DOWNLOAD_DIR`,
+  `GARMIN_MCP_TOOLS`) and the tool group names in `tool_groups.py`.
 - Where files live and what's in them (the key file and bearer-token cache
   under `~/.config/garmin/`, shared with Garmin's own `gc-personal` CLI).
 - Supported Python versions and dependency ranges.

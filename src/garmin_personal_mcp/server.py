@@ -30,7 +30,8 @@ from . import (
 INSTRUCTIONS = """\
 Read-only access to the user's own Garmin Connect data through Garmin's \
 official Personal API. Only garmin_download_activity writes anything: a file \
-on the machine running this server.
+on the machine running this server. The user can turn tools off, so some \
+named here or in tool descriptions may be missing; use the ones you have.
 
 Choosing a tool:
 - One date at a glance (totals, sleep, HRV, Body Battery, stress, \

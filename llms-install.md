@@ -81,3 +81,6 @@ mentioning `garmin-personal-mcp auth` means step 2 didn't complete: run
   (default `~/Downloads/garmin`). The tool can't write outside this folder; its
   `directory` argument only picks a subfolder. If the user wants downloads
   somewhere else, set this variable rather than passing an outside path.
+- `GARMIN_MCP_TOOLS`: which tools to offer, as a comma-separated list of groups
+  (`common`, `daily`, `sleep`, `activities`, `body`, `profile`, `cycle`) or tool
+  names. Unset, every tool is offered.

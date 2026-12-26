@@ -6,10 +6,15 @@ from garmin_personal_api import DEFAULT_API_KEY_FILE
 
 KEY_ENV_VAR = "GARMIN_PERSONAL_API_KEY"
 DOWNLOAD_DIR_ENV_VAR = "GARMIN_MCP_DOWNLOAD_DIR"
+TOOLS_ENV_VAR = "GARMIN_MCP_TOOLS"
 
 
 def key_file() -> Path:
     return DEFAULT_API_KEY_FILE.expanduser()
+
+
+def tool_selection() -> str:
+    return os.environ.get(TOOLS_ENV_VAR, "")
 
 
 def download_dir() -> Path:

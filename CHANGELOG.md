@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `GARMIN_MCP_TOOLS` limits which tools the server offers, for clients where
+  30 is too many. Set it to a comma-separated list of groups (`common`,
+  `daily`, `sleep`, `activities`, `body`, `profile`, `cycle`) or tool names.
+  Leave it unset to keep every tool, as before. With Docker Compose, add
+  `- GARMIN_MCP_TOOLS` under `environment` in an existing `compose.yaml`. The
+  server's instructions now tell every client's model that some tools may be
+  turned off.
+
 ### Fixed
 
 - `--http --host ::1` accepts requests addressed to `[::1]`, which were
