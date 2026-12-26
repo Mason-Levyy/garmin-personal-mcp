@@ -4,13 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
-# Cancel superseded runs on the same branch/PR.
+# Cancel superseded runs on the same PR. Runs on main and the ones publish.yml
+# calls get their own group, so a later push can't cancel a release's checks.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:

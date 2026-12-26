@@ -385,9 +385,12 @@ program.
   bearer token through Garmin's `PersonalApiAuthenticator`, which caches the
   token until an hour before it expires. A token rejected early gets one
   retry with a fresh exchange.
-- Each tool maps to one endpoint on `personal.connectapi.garmin.com`
-  (`garmin_get_day` combines several). Ranges longer than an endpoint's
-  documented maximum are fetched in consecutive windows and concatenated.
+- Most tools map to one endpoint on `personal.connectapi.garmin.com`.
+  `garmin_get_day` combines several, and `garmin_get_activity_laps` and
+  `garmin_analyze_activity` read the activity's FIT file in memory. The
+  analysis also fetches your account's heart rate zones when the laps it
+  covers have heart rate samples but no usable zones from the watch.
+- Ranges longer than an endpoint accepts are fetched in consecutive windows and concatenated.
 - Bulky per-minute sample arrays are dropped by default to keep responses
   readable for a model; `include_samples` or `chunks` bring them back.
 

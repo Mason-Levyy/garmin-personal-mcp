@@ -17,6 +17,13 @@ All notable changes to this project are documented here. The format follows
 - Laps that leave out their sub-sport take it from the session, so pool swims
   recorded that way no longer get fastest distances.
 - An empty FIT file is reported as unreadable instead of as having no laps.
+- `garmin_analyze_activity` no longer joins separate legs of one sport in a
+  multisport file, such as the two runs of a duathlon. The time between them
+  counted toward `timer_s`, and best efforts and fastest times could span it.
+  A leg's last sample now lasts until the leg ends, so `timer_s` can be higher
+  for multisport files with widely spaced samples.
+- `garmin_analyze_activity` no longer treats a timer stop and restart within
+  the same second as a pause, which cut long efforts short.
 
 ## [0.6.0] - 2026-12-22
 

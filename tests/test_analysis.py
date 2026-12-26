@@ -771,3 +771,169 @@ def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
         ]
     )
     assert stops == [START + 200, START + 400]
+
+
+def test_two_stop_events_before_a_quick_restart_are_not_a_pause():
+    stop_disable_all = 9
+    stops = timeline.timer_stops(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(101, stop_disable_all),
+            timer_event(103, START_EVENT),
+            timer_event(200, STOP_ALL),
+            timer_event(300, START_EVENT),
+        ]
+    )
+    assert stops == [START + 200]
+
+
+def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
+    stops = timeline.timer_stops(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(100, START_EVENT),
+            timer_event(200, STOP_ALL),
+        ]
+    )
+    assert stops == [START + 200]
+
+
+RUNNING, CYCLING, TRANSITION = 1, 2, 3
+
+
+def multisport_file(samples, legs):
+    """Legs are (start, seconds, sport), with the timer running throughout."""
+    lap_list = [
+        lap_values({254: i, 2: START + start, 7: round(seconds * 1000), 25: sport})
+        for i, (start, seconds, sport) in enumerate(legs)
+    ]
+    last_end = max(start + seconds for start, seconds, _ in legs)
+    timer_events = [
+        timer_event(0, START_EVENT),
+        timer_event(int(last_end), STOP_ALL),
+    ]
+    return zipped(
+        "123_ACTIVITY.fit",
+        fit_file(
+            definition(0, LAP, LAP_LAYOUT),
+            definition(1, RECORD, FULL_RECORD_LAYOUT),
+            definition(3, EVENT, EVENT_LAYOUT),
+            *(message(1, FULL_RECORD_LAYOUT, values) for values in samples),
+            *(message(0, LAP_LAYOUT, values) for values in lap_list),
+            *(message(3, EVENT_LAYOUT, values) for values in timer_events),
+        ),
+    )
+
+
+def hr_durations(result):
+    return [e["duration_s"] for e in result["best_efforts"]["heart_rate"]]
+
+
+def test_legs_of_one_sport_are_not_joined_across_the_leg_between_them(client):
+    samples = [record(t, hr=150, speed=3000, distance=t * 300) for t in range(600)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, 200, RUNNING)]
+    )
+
+    result = analysis.analyze_activity(client, 123, "running")
+
+    assert result["timer_s"] == 400
+    assert hr_durations(result) == [5, 60]
+    assert [e["distance_m"] for e in result["best_efforts"]["distances"]] == [400]
+
+
+def test_each_leg_keeps_its_full_length(client):
+    samples = [record(t, hr=150) for t in range(900)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 300, RUNNING), (300, 300, CYCLING), (600, 200, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 500
+    assert hr_durations(result) == [5, 60, 300]
+
+
+@pytest.mark.parametrize("last_leg_s", [200, 200.5])
+def test_a_leg_lasts_to_its_end_with_smart_recording(client, last_leg_s):
+    samples = [record(t, hr=150) for t in range(0, 600, 15)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 200, RUNNING), (200, 200, CYCLING), (400, last_leg_s, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    # The second leg's first record comes 5 s after it starts.
+    assert result["timer_s"] == 200 + 195
+
+
+def test_a_subsecond_transition_does_not_split_the_leg_after_it(client):
+    samples = [record(t, hr=150) for t in range(400)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 100, CYCLING), (100, 0.4, TRANSITION), (100, 300, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 300
+    assert hr_durations(result) == [5, 60, 300]
+
+
+def test_legs_around_a_subsecond_transition_do_not_share_a_second(client):
+    samples = [record(t, hr=150) for t in range(400)]
+    client.downloads[123] = multisport_file(
+        samples, [(0, 100.3, RUNNING), (100, 0.4, TRANSITION), (100, 300, RUNNING)]
+    )
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 400
+    assert hr_durations(result) == [5, 60, 300]
+
+
+def test_a_pause_inside_a_leg_still_counts():
+    seconds = timeline.build_legs(
+        records_in(
+            fit_with([record(t, hr=150) for t in [*range(51), *range(80, 100)]])
+        ),
+        [[(START, START + 100)]],
+        [START + 50],
+    )
+    assert seconds.segments() == [(0, 50), (50, 70)]
+
+
+def test_a_sport_whose_laps_have_no_length_has_no_samples(client):
+    no_elapsed_time = lap_values({2: START, 7: NONE32, 25: RUNNING})
+    client.downloads[123] = zipped(
+        "123_ACTIVITY.fit",
+        fit_with(
+            [record(t, hr=150) for t in range(200)],
+            [
+                no_elapsed_time,
+                lap_values({254: 1, 2: START + 100, 7: 100000, 25: CYCLING}),
+            ],
+        ),
+    )
+    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 0
+
+
+def test_laps_listed_out_of_order_keep_all_their_time(client):
+    samples = [record(t, hr=150) for t in range(600)]
+    client.downloads[123] = multisport_file(
+        samples, [(200, 200, RUNNING), (0, 200, RUNNING), (400, 200, CYCLING)]
+    )
+    assert analysis.analyze_activity(client, 123, "running")["timer_s"] == 400
+
+
+@pytest.mark.parametrize("order", [(0, 3, 2, 1), (0, 1, 3, 2), (2, 0, 1, 3)])
+def test_the_order_laps_are_listed_in_does_not_change_the_legs(client, order):
+    samples = [record(t, hr=150) for t in range(500)]
+    legs = [(0, 100, RUNNING), (100, 100, RUNNING), (200, 200, CYCLING)]
+    legs.append((400, 100, RUNNING))
+    client.downloads[123] = multisport_file(samples, [legs[i] for i in order])
+    result = analysis.analyze_activity(client, 123, "running")
+    assert result["timer_s"] == 300
+    assert hr_durations(result) == [5, 60]
+
+
+def test_a_lap_without_a_start_time_stays_in_place():
+    rows = [
+        {"lap": 1, "start_time": "2026-01-01T00:10:00+00:00"},
+        {"lap": 2},
+        {"lap": 3, "start_time": "2026-01-01T00:00:00+00:00"},
+    ]
+    assert [row["lap"] for row in analysis.in_time_order(rows)] == [3, 1, 2]
