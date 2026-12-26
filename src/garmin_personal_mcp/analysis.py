@@ -1,17 +1,38 @@
+import itertools
+
 from . import decoupling, efforts, fit, laps, series, timeline, zones
+
+
+def in_time_order(rows: list[dict]) -> list[dict]:
+    """A lap without a start time stays after the lap listed before it."""
+    starts = []
+    latest = ""
+    for row in rows:
+        latest = row.get("start_time", latest)
+        starts.append(latest)
+    order = sorted(range(len(rows)), key=lambda index: starts[index])
+    return [rows[index] for index in order]
 
 
 def select_laps(
     rows: list[dict], sport: str | None, activity_id: int
-) -> tuple[list[dict], list[tuple[float, float]] | None]:
+) -> tuple[list[dict], list[list[tuple[float, float]]] | None]:
+    """The laps to analyze and, when some are left out, the time windows of
+    each leg: a run of selected laps with no other sport between them."""
     if sport is None:
         laps.require_single_sport(rows, activity_id)
         return rows, None
     filtered = laps.laps_of_sport(rows, sport, activity_id)
-    windows = None
-    if len(filtered) != len(rows):
-        windows = [w for w in map(timeline.lap_window, filtered) if w is not None]
-    return filtered, windows
+    if len(filtered) == len(rows):
+        return rows, None
+    legs = [
+        [w for w in map(timeline.lap_window, group) if w is not None]
+        for is_selected, group in itertools.groupby(
+            in_time_order(rows), lambda row: row in filtered
+        )
+        if is_selected
+    ]
+    return filtered, [windows for windows in legs if windows]
 
 
 def analyze_activity(
@@ -35,15 +56,17 @@ def analyze_activity(
                 fit.TIME_IN_ZONE_MESSAGE,
             ),
         )
-        rows, windows = select_laps(
+        rows, legs = select_laps(
             laps.lap_rows_from(by_type[fit.LAP_MESSAGE], by_type[fit.SESSION_MESSAGE]),
             sport,
             activity_id,
         )
-        seconds = timeline.build(
-            timeline.records(by_type[fit.RECORD_MESSAGE], windows),
-            timeline.timer_stops(by_type[fit.EVENT_MESSAGE]),
-        )
+        records = by_type[fit.RECORD_MESSAGE]
+        stops = timeline.timer_stops(by_type[fit.EVENT_MESSAGE])
+        if legs is None:
+            seconds = timeline.build(timeline.records(records), stops)
+        else:
+            seconds = timeline.build_legs(records, legs, stops)
         boundaries, lap_zones, zones_error = zones.for_laps(
             client, by_type[fit.TIME_IN_ZONE_MESSAGE], rows, seconds
         )

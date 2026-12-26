@@ -606,7 +606,10 @@ async def garmin_analyze_activity(
       stop in the file is a pause and is skipped, so no effort or window
       spans a stop. Files without timer events count a gap of more than
       10 s between samples as a pause. Values are carried across gaps of up
-      to 60 s between samples, and left empty past that.
+      to 60 s between samples, and left empty past that. Separate legs of the
+      chosen sport in a multisport file (two runs with a ride between) are
+      kept apart like stretches around a pause; only aerobic_decoupling
+      combines them.
     - zone_boundaries (omitted when there are no lap zones): shared zone
       boundaries for lap_zones so they aren't repeated on every lap.
       hr_source is "watch" (the watch's settings on the day of the activity,
