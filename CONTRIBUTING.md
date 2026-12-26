@@ -48,12 +48,14 @@ To exercise the server against a real account, follow the
 | `src/garmin_personal_mcp/server.py` | MCP tool definitions (`garmin_*`) |
 | `src/garmin_personal_mcp/day.py` | The one-day overview built from several endpoints |
 | `src/garmin_personal_mcp/daily_summary.py`, `wellness.py`, `sleep.py`, `hrv.py`, `weight.py`, `nutrition.py`, `activities.py`, `profile.py`, `womens_health.py` | One module per Garmin feature |
+| `src/garmin_personal_mcp/fit.py`, `laps.py` | FIT file decoder and the per-lap rows built on it |
+| `src/garmin_personal_mcp/analysis.py`, `timeline.py`, `zones.py`, `efforts.py`, `decoupling.py`, `series.py` | The second-by-second analysis of an activity's FIT file |
 | `src/garmin_personal_mcp/garmin_api.py` | Request plumbing shared by the feature modules |
 | `src/garmin_personal_mcp/garmin_client.py` | Key resolution, token exchange, and the 401 retry |
 | `src/garmin_personal_mcp/auth.py` | The `auth` command |
 | `src/garmin_personal_mcp/config.py` | Env vars and paths |
 | `src/garmin_personal_mcp/cli.py` | `garmin-personal-mcp` entry point |
-| `tests/` | Pytest suite with synthetic JSON fixtures |
+| `tests/` | Pytest suite with synthetic JSON fixtures and generated FIT files |
 
 ## Making changes
 
