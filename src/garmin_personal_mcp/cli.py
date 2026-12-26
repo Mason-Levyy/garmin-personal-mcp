@@ -6,7 +6,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from . import __version__
 
-LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
+LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8491
 

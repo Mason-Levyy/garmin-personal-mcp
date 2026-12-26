@@ -1,10 +1,15 @@
 from dataclasses import dataclass
 
 import pytest
+import requests
 from conftest import http_error
-from garmin_personal_api import GarminPersonalApiError, HttpError
+from garmin_personal_api import (
+    GarminPersonalApiError,
+    HttpError,
+    PersonalApiAuthenticator,
+)
 
-from garmin_personal_mcp import garmin_client
+from garmin_personal_mcp import auth, config, garmin_client
 
 
 @dataclass
@@ -16,6 +21,7 @@ class FakeAuthenticator:
     def __init__(self):
         self.failure = None
         self.requests = []
+        self.bearer_token_cache_file = "/cache"
 
     def __enter__(self):
         return self
@@ -100,7 +106,136 @@ def test_missing_key_explains_how_to_fix(authenticator, monkeypatch):
     assert "--api-key" not in str(error.value)
 
 
-def test_unusable_token_explains_how_to_fix(authenticator):
+def test_a_reply_without_a_token_is_not_blamed_on_the_key(authenticator):
     authenticator.failure = GarminPersonalApiError("not a JWT")
-    with pytest.raises(garmin_client.ApiKeyError, match="not a JWT"):
+    with pytest.raises(GarminPersonalApiError, match="not a JWT.*captive portal"):
         garmin_client.call(lambda c: None)
+
+
+def test_a_401_that_survives_a_fresh_token_explains_how_to_fix(authenticator):
+    def op(client):
+        raise http_error(401)
+
+    with pytest.raises(HttpError) as error:
+        garmin_client.call(op)
+    assert len(authenticator.requests) == 2
+    message = garmin_client.explain(error.value)
+    assert "accepted the key but refused this request" in message
+    assert "try again later" in message
+
+
+def test_a_web_page_rejecting_the_key_points_at_the_proxy(authenticator):
+    authenticator.failure = HttpError(
+        status_code=403, method="POST", url="/fake", response_text="<html>blocked"
+    )
+    with pytest.raises(garmin_client.ApiKeyError, match="proxy or firewall"):
+        garmin_client.call(lambda c: None)
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_env_var_hiding_a_saved_key_is_named(
+    authenticator, monkeypatch, value
+):
+    auth.save_key("saved-key")
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", value)
+    with pytest.raises(garmin_client.ApiKeyError, match="set but empty"):
+        garmin_client.call(lambda c: None)
+    assert authenticator.requests == []
+
+
+@pytest.mark.parametrize("separator", ["\n", "\u201d", "\u200b"])
+def test_a_key_that_cannot_go_in_a_header_is_rejected_without_showing_it(
+    authenticator, monkeypatch, separator
+):
+    key = f"first-half{separator}second-half"
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", key)
+    with pytest.raises(garmin_client.ApiKeyError, match="special character") as env:
+        garmin_client.call(lambda c: None)
+    assert "GARMIN_PERSONAL_API_KEY" in str(env.value)
+
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    auth.save_key(key)
+    with pytest.raises(garmin_client.ApiKeyError, match="mcp auth") as saved:
+        garmin_client.call(lambda c: None)
+
+    assert "half" not in str(env.value) + str(saved.value)
+    assert authenticator.requests == []
+
+
+def test_long_error_bodies_are_truncated():
+    error = HttpError(
+        status_code=503, method="GET", url="/fake", response_text="<p>" * 50_000
+    )
+    text = garmin_client.error_text(error)
+    assert text.startswith("GET /fake returned HTTP 503")
+    assert text.endswith("(truncated)")
+    assert len(text) < 600
+
+
+def unreadable(path):
+    # chmod doesn't stop root, which CI containers often run as; a directory
+    # in the file's place fails for everyone.
+    path.mkdir(parents=True)
+
+
+def test_an_unreadable_key_file_is_named(authenticator, monkeypatch):
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    unreadable(config.key_file())
+    with pytest.raises(garmin_client.LocalFileError, match="Couldn't read the key"):
+        garmin_client.call(lambda c: None)
+
+
+def test_a_key_file_that_is_not_utf8_says_how_to_fix_it(authenticator, monkeypatch):
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY")
+    config.key_file().parent.mkdir(parents=True)
+    config.key_file().write_bytes("the-key".encode("utf-16"))
+    with pytest.raises(garmin_client.LocalFileError, match="isn't UTF-8.*mcp auth"):
+        garmin_client.call(lambda c: None)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        PermissionError(13, "Permission denied", "/cache"),
+        OSError(28, "No space left on device"),
+    ],
+)
+def test_an_unusable_token_cache_is_named(authenticator, failure):
+    authenticator.failure = failure
+    with pytest.raises(garmin_client.LocalFileError, match="token cache /cache"):
+        garmin_client.call(lambda c: None)
+
+
+def test_a_damaged_token_cache_says_to_delete_it(monkeypatch, tmp_path):
+    cache = tmp_path / "bearer-token.json"
+    cache.write_bytes(b"\xff\xfe{\x00")
+    monkeypatch.setattr(
+        garmin_client,
+        "PersonalApiAuthenticator",
+        lambda: PersonalApiAuthenticator(bearer_token_cache_file=cache),
+    )
+    with pytest.raises(garmin_client.LocalFileError, match="Delete it"):
+        garmin_client.call(lambda c: None, api_key="the-key")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.ConnectionError("refused"),
+        ConnectionResetError(104, "Connection reset by peer"),
+        OSError("Could not find a suitable TLS CA certificate bundle"),
+    ],
+)
+def test_network_errors_pass_through(authenticator, failure):
+    authenticator.failure = failure
+    with pytest.raises(type(failure)):
+        garmin_client.call(lambda c: None)
+
+
+def test_a_web_page_401_on_a_data_request_points_at_the_proxy():
+    error = HttpError(
+        status_code=401, method="GET", url="/fake", response_text="<html>sign in"
+    )
+    message = garmin_client.explain(error)
+    assert "proxy or firewall" in message
+    assert "accepted the key" not in message

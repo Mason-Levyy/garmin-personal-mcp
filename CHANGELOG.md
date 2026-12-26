@@ -16,6 +16,38 @@ All notable changes to this project are documented here. The format follows
   server's instructions now tell every client's model that some tools may be
   turned off.
 
+### Fixed
+
+- `--http --host ::1` accepts requests addressed to `[::1]`, which were
+  refused with "Invalid Host header". `localhost` already worked.
+- Connection errors name the actual problem: an empty
+  `GARMIN_PERSONAL_API_KEY` hiding the saved key, a web page from a proxy or
+  captive portal in place of Garmin's reply, or a request Garmin refuses even
+  though it accepts the key. `auth` no longer says a key was rejected when
+  Garmin had an outage.
+- A key file or token cache that can't be read or written is named as the
+  problem, instead of a connection error or a crash.
+- A key with a line break, curly quote or invisible space in it gets a message
+  saying so, instead of a connection error or a crash.
+- Errors from Garmin are cut to 500 characters, so a gateway's HTML
+  page no longer fills the model's context.
+- `garmin_analyze_activity` no longer invents fastest times across long gaps
+  between recorded samples or past a sample without a distance, merges samples
+  that share a second instead of dropping one, and says when an activity is too
+  short for decoupling rather than claiming it has no speed or heart rate.
+  `series` points inside a gap of over a minute no longer carry a made-up
+  `distance_m`.
+- Laps that leave out their sub-sport take it from the session, so pool swims
+  recorded that way no longer get fastest distances.
+- An empty FIT file is reported as unreadable instead of as having no laps.
+- `garmin_analyze_activity` no longer joins separate legs of one sport in a
+  multisport file, such as the two runs of a duathlon. The time between them
+  counted toward `timer_s`, and best efforts and fastest times could span it.
+  A leg's last sample now lasts until the leg ends, so `timer_s` can be higher
+  for multisport files with widely spaced samples.
+- `garmin_analyze_activity` no longer treats a timer stop and restart within
+  the same second as a pause, which cut long efforts short.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

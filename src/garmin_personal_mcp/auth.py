@@ -33,7 +33,11 @@ def read_key() -> str:
         f"  {garmin_client.KEY_PAGE}\n",
         flush=True,
     )
-    return getpass.getpass("Paste the key (input is hidden): ").strip()
+    try:
+        return getpass.getpass("Paste the key (input is hidden): ").strip()
+    except EOFError:
+        print()
+        return ""
 
 
 def run_auth_flow() -> int:
@@ -46,8 +50,13 @@ def run_auth_flow() -> int:
         return 1
     try:
         verify(key)
-    except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
-        print(f"Garmin didn't accept that key, so it wasn't saved: {exc}")
+    except garmin_client.ApiKeyError as exc:
+        print(f"The key wasn't saved. {exc}")
+        return 1
+    except GarminPersonalApiError as exc:
+        print(
+            f"Couldn't check the key, so it wasn't saved: {garmin_client.explain(exc)}"
+        )
         return 1
     # Must come before OSError, which requests' JSONDecodeError subclasses.
     except requests.JSONDecodeError:
@@ -64,9 +73,17 @@ def run_auth_flow() -> int:
             f"wasn't saved. {garmin_client.UNREACHABLE_HINT}"
         )
         return 1
-    path = save_key(key)
+    try:
+        path = save_key(key)
+    except OSError as exc:
+        print(
+            f"Garmin accepted the key, but saving it to {config.key_file()} failed: "
+            f"{exc.strerror}. Check the free disk space and the permissions "
+            "of that file and its folder."
+        )
+        return 1
     print(f"Connected to Garmin Connect. Key saved to {path} (owner-only permissions).")
-    if os.environ.get(config.KEY_ENV_VAR):
+    if os.environ.get(config.KEY_ENV_VAR) is not None:
         print(
             f"Note: {config.KEY_ENV_VAR} is set and takes precedence over the "
             "saved key; unset it to use the new one."
@@ -77,8 +94,11 @@ def run_auth_flow() -> int:
 def run_check() -> int:
     try:
         verify()
-    except (GarminPersonalApiError, garmin_client.ApiKeyError) as exc:
+    except garmin_client.ApiKeyError as exc:
         print(f"Not connected: {exc}")
+        return 1
+    except GarminPersonalApiError as exc:
+        print(f"Not connected: {garmin_client.explain(exc)}")
         return 1
     except requests.JSONDecodeError:
         print(f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}")

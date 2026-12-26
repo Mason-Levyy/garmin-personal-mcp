@@ -71,13 +71,14 @@ def test_http_rejects_unapproved_hosts():
             transport_security=cli.transport_security(extra_hosts)
         )
         with TestClient(app) as client:
-            local = client.post(
-                "/mcp", headers={**headers, "host": "127.0.0.1:8491"}, json=request
-            )
+            for host in ("127.0.0.1:8491", "localhost:8491", "[::1]:8491"):
+                local = client.post(
+                    "/mcp", headers={**headers, "host": host}, json=request
+                )
+                assert local.status_code == 200, host
             other = client.post(
                 "/mcp", headers={**headers, "host": "example.test:8491"}, json=request
             )
-            assert local.status_code == 200
             if extra_hosts:
                 assert other.status_code == 200
             else:
@@ -147,6 +148,7 @@ def test_client_sees_why_garmin_requests_failed(monkeypatch):
     cases = [
         (http_error(429, "rate limited"), ["returned HTTP 429: rate limited", "wait"]),
         (http_error(503, ""), ["returned HTTP 503", "try again later"]),
+        (http_error(503, "<p>" * 50_000), ["(truncated)", "try again later"]),
         (http_error(404, "not found"), ["returned HTTP 404: not found"]),
         (
             requests.ConnectionError("connection refused"),
@@ -155,6 +157,10 @@ def test_client_sees_why_garmin_requests_failed(monkeypatch):
         (
             PermissionError(13, "Permission denied", "/downloads/activity-1.zip"),
             ["Couldn't save /downloads/activity-1.zip: Permission denied"],
+        ),
+        (
+            OSError(28, "No space left on device"),
+            ["Couldn't save the file: No space left on device"],
         ),
         (
             requests.JSONDecodeError("Expecting value", "<html>maintenance</html>", 0),

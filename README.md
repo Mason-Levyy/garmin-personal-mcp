@@ -238,8 +238,8 @@ docker compose up -d
 In your MCP client, add a **Streamable HTTP** server with the URL
 `http://127.0.0.1:8491/mcp`.
 
-The server only accepts requests addressed to `127.0.0.1` or `localhost`, and
-it has no authentication. To reach it from another machine, keep the port on
+The server only accepts requests addressed to `127.0.0.1` or `localhost`,
+and it has no authentication. To reach it from another machine, keep the port on
 `127.0.0.1`, put an authenticating proxy or tailnet in front (see
 [Remote / HTTP mode](#remote--http-mode)), and add the hostname clients use to
 `command`:
@@ -362,7 +362,8 @@ The default transport is stdio. For network clients:
 garmin-personal-mcp --http --host 127.0.0.1 --port 8491
 ```
 
-This serves streamable HTTP at `/mcp`. **There is no built-in authentication.
+This serves streamable HTTP at `/mcp` and accepts requests addressed to
+`127.0.0.1`, `localhost`, or `[::1]` (bind with `--host ::1`). **There is no built-in authentication.
 Never expose it to the internet.** Bind to localhost and front it with
 something that authenticates for you: a VPN or tailnet (e.g. `tailscale
 serve`), an authenticating reverse proxy, or an OAuth-aware MCP gateway. Behind
@@ -418,9 +419,12 @@ program.
   bearer token through Garmin's `PersonalApiAuthenticator`, which caches the
   token until an hour before it expires. A token rejected early gets one
   retry with a fresh exchange.
-- Each tool maps to one endpoint on `personal.connectapi.garmin.com`
-  (`garmin_get_day` combines several). Ranges longer than an endpoint's
-  documented maximum are fetched in consecutive windows and concatenated.
+- Most tools map to one endpoint on `personal.connectapi.garmin.com`.
+  `garmin_get_day` combines several, and `garmin_get_activity_laps` and
+  `garmin_analyze_activity` read the activity's FIT file in memory. The
+  analysis also fetches your account's heart rate zones when the laps it
+  covers have heart rate samples but no usable zones from the watch.
+- Ranges longer than an endpoint accepts are fetched in consecutive windows and concatenated.
 - Bulky per-minute sample arrays are dropped by default to keep responses
   readable for a model; `include_samples` or `chunks` bring them back.
 

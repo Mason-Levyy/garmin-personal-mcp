@@ -2,10 +2,11 @@ from itertools import accumulate
 
 from .fit import iso_time
 from .laps import pace_s_per_km
-from .timeline import Timeline
+from .timeline import MAX_FILL_S, Timeline
 
 DURATIONS_S = (5, 60, 300, 1200, 3600)
 DISTANCES_M = (400, 1000, 1609.344, 5000, 10000, 21097.5, 42195)
+MAX_OVERSHOOT = 1.02
 
 
 def best_window(values: list[float | None], duration: int) -> tuple[float, int] | None:
@@ -27,6 +28,8 @@ def best_window(values: list[float | None], duration: int) -> tuple[float, int] 
 def fastest_cover(
     points: list[tuple[int, float]], target: float
 ) -> tuple[int, int] | None:
+    """When target is passed somewhere inside a long gap between records, the
+    time to the far side says nothing about target, unless it lands close."""
     best = None
     end = 0
     for index, start_distance in points:
@@ -35,6 +38,10 @@ def fastest_cover(
         if end == len(points):
             break
         seconds = points[end][0] - index
+        covered = points[end][1] - start_distance
+        ends_in_long_gap = points[end][0] - points[end - 1][0] > MAX_FILL_S
+        if ends_in_long_gap and covered > target * MAX_OVERSHOOT:
+            continue
         if seconds > 0 and (best is None or seconds < best[0]):
             best = (seconds, index)
     return best
@@ -71,7 +78,7 @@ def fastest_distances(timeline: Timeline) -> list[dict]:
             and (cover := fastest_cover(points, target)) is not None
         ]
         if not candidates:
-            break
+            continue
         seconds, start = min(candidates, key=lambda item: item[0])
         found.append(
             {

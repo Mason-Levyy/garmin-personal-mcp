@@ -3,36 +3,69 @@ name: Publish
 on:
   push:
     branches: [main]
-    paths: ["pyproject.toml"]
   release:
     types: [published]
 
 jobs:
-  # On a push to main, tag+release iff pyproject.toml's version is new (i.e.
-  # this push was a version bump, not some other change that happened to
-  # touch pyproject.toml). The `release` trigger runs when a human cuts a
-  # release by hand instead. Either way, `publish` below does the real work.
-  tag-release:
-    if: github.event_name == 'push'
+  # Every push to main looks for a version in pyproject.toml that has no tag
+  # yet, rather than only pushes that touch that file, so a release whose
+  # checks failed goes out with the commit that fixes them. The `release`
+  # trigger runs when a human cuts a release by hand instead.
+  version:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
-      created: ${{ steps.tag.outputs.created }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          release=true
+          if [ -n "$RELEASE_TAG" ]; then
+            if [ "$RELEASE_TAG" != "v$version" ]; then
+              echo "::error::Release tag $RELEASE_TAG does not match pyproject.toml version $version"
+              exit 1
+            fi
+          elif git rev-parse "refs/tags/v$version" >/dev/null 2>&1; then
+            release=false
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
 
+  checks:
+    needs: [version]
+    if: needs.version.outputs.release == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  tag-release:
+    needs: [version, checks]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      created: ${{ steps.tag.outputs.created }}
+    env:
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Another push may have released this version while the checks ran.
       - id: tag
         run: |
-          if git rev-parse "refs/tags/v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
             echo "created=true" >> "$GITHUB_OUTPUT"
@@ -42,14 +75,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
+          gh release create "$TAG" \
             --target "$GITHUB_SHA" \
-            --title "v${{ steps.version.outputs.version }}" \
+            --title "$TAG" \
             --generate-notes
 
   publish:
-    needs: [tag-release]
-    if: always() && (github.event_name == 'release' || needs.tag-release.outputs.created == 'true')
+    needs: [version, checks, tag-release]
+    if: >-
+      !cancelled() && needs.checks.result == 'success' &&
+      (github.event_name == 'release' ||
+      (needs.tag-release.result == 'success' && needs.tag-release.outputs.created == 'true'))
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -58,17 +94,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'push' && format('v{0}', needs.tag-release.outputs.version) || github.ref }}
+          ref: v${{ needs.version.outputs.version }}
       - uses: astral-sh/setup-uv@v7
       - run: uv build
+      # A re-run after the wait below times out finds the files already uploaded.
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
       - name: Wait for the new version to appear on PyPI
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          VERSION="${{ github.event_name == 'push' && needs.tag-release.outputs.version || '' }}"
-          if [ -z "$VERSION" ]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          fi
           for _ in $(seq 1 30); do
             if curl -sf "https://pypi.org/pypi/garmin-personal-mcp/$VERSION/json" >/dev/null; then
               echo "garmin-personal-mcp $VERSION is live on PyPI"
@@ -81,18 +118,18 @@ jobs:
           exit 1
 
   docker:
-    needs: [tag-release, publish]
-    if: always() && needs.publish.result == 'success'
+    needs: [version, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/docker.yml
     with:
-      release_tag: ${{ github.event_name == 'push' && format('v{0}', needs.tag-release.outputs.version) || github.event.release.tag_name }}
+      release_tag: v${{ needs.version.outputs.version }}
 
   registry:
-    needs: [tag-release, docker]
-    if: always() && needs.docker.result == 'success'
+    needs: [version, docker]
+    if: ${{ !cancelled() && needs.docker.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -100,7 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'push' && format('v{0}', needs.tag-release.outputs.version) || github.ref }}
+          ref: v${{ needs.version.outputs.version }}
 
       - name: Install mcp-publisher
         run: curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
