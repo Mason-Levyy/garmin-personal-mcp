@@ -70,8 +70,6 @@ SAVES_LOCAL_FILE = ToolAnnotations(
 )
 
 DEFAULT_SPAN_DAYS = 7
-TOO_MANY_REQUESTS = 429
-FIRST_SERVER_ERROR = 500
 NO_DATA = {
     "no_data": "Garmin returned nothing for this request: nothing was recorded "
     "for that date yet, or your device doesn't measure it."
@@ -110,15 +108,6 @@ def parse_range(
     )
 
 
-def garmin_error_message(exc: GarminPersonalApiError) -> str:
-    status = getattr(exc, "status_code", None)
-    if status == TOO_MANY_REQUESTS:
-        return f"{exc}. Garmin is rate limiting requests; wait a minute and retry."
-    if status is not None and status >= FIRST_SERVER_ERROR:
-        return f"{exc}. Garmin's servers had a problem; try again later."
-    return str(exc)
-
-
 async def fetch(op: Callable[[Any], Any]) -> dict:
     """MCP clients render a bare list as one content block per item, so an
     empty list would reach the model as nothing at all."""
@@ -127,18 +116,17 @@ async def fetch(op: Callable[[Any], Any]) -> dict:
     except garmin_client.ApiKeyError as exc:
         raise ToolError(str(exc)) from exc
     except GarminPersonalApiError as exc:
-        raise ToolError(garmin_error_message(exc)) from exc
+        raise ToolError(garmin_client.explain(exc)) from exc
     # Garmin's client parses every 2xx body as JSON. requests' JSONDecodeError
     # subclasses OSError, so it has to be caught before the branch below.
     except requests.JSONDecodeError as exc:
         raise ToolError(
             f"Garmin's response wasn't JSON. {garmin_client.NOT_JSON_HINT}"
         ) from exc
-    # A local file error (saving a download) names the file; requests'
-    # connection errors and timeouts subclass OSError without one.
     except OSError as exc:
-        if exc.filename is not None:
-            raise ToolError(f"Couldn't save {exc.filename}: {exc.strerror}") from exc
+        if not garmin_client.is_network_error(exc):
+            path = exc.filename or "the file"
+            raise ToolError(f"Couldn't save {path}: {exc.strerror}") from exc
         raise ToolError(
             f"Couldn't reach Garmin ({type(exc).__name__}). "
             f"{garmin_client.UNREACHABLE_HINT}"
