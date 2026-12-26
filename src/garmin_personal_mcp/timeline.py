@@ -1,5 +1,6 @@
 import bisect
 import datetime
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -44,6 +45,15 @@ class Timeline:
         bounds = [0, *self.resumed_at, len(self.timestamps)]
         return list(zip(bounds, bounds[1:], strict=False))
 
+    def append(self, other: "Timeline") -> None:
+        offset = len(self)
+        if offset and len(other):
+            self.resumed_at.append(offset)
+        self.resumed_at.extend(offset + index for index in other.resumed_at)
+        self.timestamps.extend(other.timestamps)
+        for name, values in other.channels.items():
+            self.channels[name].extend(values)
+
 
 def lap_window(row: dict) -> tuple[float, float] | None:
     if "start_time" not in row or "elapsed_time_s" not in row:
@@ -74,22 +84,29 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     entries) fall back to treating a gap over MAX_GAP_S as one. A stop the
     timer restarts from within MAX_GAP_S is left out too, so a brief stop
     doesn't cost a long effort its window."""
+    # Sorting on the timestamp alone keeps the file's order within a second;
+    # comparing event types too would put a restart before its stop.
     timer_events = sorted(
-        (event[fit.TIMESTAMP], event.get(EVENT_TYPE))
-        for event in events
-        if event.get(EVENT) == TIMER_EVENT and isinstance(event.get(fit.TIMESTAMP), int)
+        (
+            (event[fit.TIMESTAMP], event.get(EVENT_TYPE))
+            for event in events
+            if event.get(EVENT) == TIMER_EVENT
+            and isinstance(event.get(fit.TIMESTAMP), int)
+        ),
+        key=lambda timer_event: timer_event[0],
     )
     if not timer_events:
         return None
-    following = [*timer_events[1:], (None, None)]
-    return [
-        timestamp
-        for (timestamp, event_type), (later, later_type) in zip(
-            timer_events, following, strict=True
-        )
-        if event_type in TIMER_STOPS
-        and not (later_type == TIMER_START and later - timestamp <= MAX_GAP_S)
-    ]
+    stops = []
+    restart = None
+    for timestamp, event_type in reversed(timer_events):
+        if event_type == TIMER_START:
+            restart = timestamp
+        elif event_type in TIMER_STOPS and (
+            restart is None or restart - timestamp > MAX_GAP_S
+        ):
+            stops.append(timestamp)
+    return stops[::-1]
 
 
 def is_pause(start: int, end: int, stops: list[int] | None) -> bool:
@@ -121,7 +138,13 @@ def _distance_step(
     return (next_distance - start_distance) / span
 
 
-def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Timeline:
+def build(
+    records: list[fit.FieldValues],
+    stops: list[int] | None = None,
+    end: int | None = None,
+) -> Timeline:
+    """The last record counts as one second, or lasts until end if the timer
+    ran that long."""
     timeline = Timeline()
     paused = False
     stretch_start = 0
@@ -137,6 +160,8 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
                 next_paused = True
             else:
                 span = gap
+        elif end is not None and not is_pause(record[fit.TIMESTAMP], end, stops):
+            span = max(1, end - record[fit.TIMESTAMP])
         if paused:
             timeline.resumed_at.append(len(timeline))
             stretch_start = len(timeline)
@@ -162,3 +187,23 @@ def build(records: list[fit.FieldValues], stops: list[int] | None = None) -> Tim
                 series.append(value)
         paused = next_paused
     return timeline
+
+
+def build_legs(
+    source: list[fit.FieldValues],
+    legs: list[list[tuple[float, float]]],
+    stops: list[int] | None,
+) -> Timeline:
+    """The timer keeps running between the legs of a multisport file, so each
+    leg is built on its own; together, the last record of one leg would stretch
+    across the sport in between."""
+    joined = Timeline()
+    ordered = sorted(sorted(windows) for windows in legs)
+    next_starts = [*(windows[0][0] for windows in ordered[1:]), math.inf]
+    for windows, next_start in zip(ordered, next_starts, strict=False):
+        # Lap starts are whole seconds and lengths aren't, so a leg can seem to
+        # end just after the next one starts.
+        end = min(max(end for _, end in windows), next_start)
+        leg = [r for r in records(source, windows) if r[fit.TIMESTAMP] < end]
+        joined.append(build(leg, stops, end=int(end)))
+    return joined
