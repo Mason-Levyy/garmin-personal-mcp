@@ -47,6 +47,7 @@ dependencies = [
     "mcp>=2.3,<3",
     "garmin-connect-personal-api-python>=1,<2",
     "platformdirs>=4",
+    "requests>=2.31,<3",
 ]
 
 [project.urls]
