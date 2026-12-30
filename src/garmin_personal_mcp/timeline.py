@@ -14,6 +14,9 @@ TIMER_EVENT = 0
 TIMER_START = 0
 TIMER_STOPS = {1, 4, 8, 9}
 
+# When the timer stopped and when it restarted, if it did.
+Pause = tuple[int, int | None]
+
 CHANNELS = (
     ("heart_rate", (3,), 1, 0),
     ("power", (7,), 1, 0),
@@ -78,7 +81,7 @@ def records(
     return [by_second[timestamp] for timestamp in sorted(by_second)]
 
 
-def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
+def timer_pauses(events: Iterable[fit.FieldValues]) -> list[Pause] | None:
     """With smart recording, Garmin watches often leave 11-15 s between
     records while the timer runs, so when a file has timer events, only a
     timer stop marks a pause. Files without any (some bike computers, manual
@@ -98,23 +101,52 @@ def timer_stops(events: Iterable[fit.FieldValues]) -> list[int] | None:
     )
     if not timer_events:
         return None
-    stops = []
-    restart = None
-    for timestamp, event_type in reversed(timer_events):
-        if event_type == TIMER_START:
-            restart = timestamp
-        elif event_type in TIMER_STOPS and (
-            restart is None or restart - timestamp > MAX_GAP_S
-        ):
-            stops.append(timestamp)
-    return stops[::-1]
+    pauses: list[Pause] = []
+    stopped_at = None
+    for timestamp, event_type in timer_events:
+        if event_type in TIMER_STOPS:
+            # A second stop while the timer is already stopped changes nothing.
+            if stopped_at is None:
+                stopped_at = timestamp
+        elif event_type == TIMER_START and stopped_at is not None:
+            if timestamp - stopped_at > MAX_GAP_S:
+                pauses.append((stopped_at, timestamp))
+            stopped_at = None
+    if stopped_at is not None:
+        pauses.append((stopped_at, None))
+    return pauses
 
 
-def is_pause(start: int, end: int, stops: list[int] | None) -> bool:
-    if stops is None:
-        return end - start > MAX_GAP_S
-    first = bisect.bisect_left(stops, start)
-    return first < len(stops) and stops[first] < end
+def outside_pauses(
+    records: list[fit.FieldValues], pauses: list[Pause] | None
+) -> list[fit.FieldValues]:
+    """A record logged while the timer is stopped would otherwise last until the
+    restart. Records after a stop with no restart are kept, in case the file is
+    missing the restart."""
+    if not pauses:
+        return records
+    stops = [stop for stop, _ in pauses]
+    kept = []
+    for record in records:
+        index = bisect.bisect_left(stops, record[fit.TIMESTAMP]) - 1
+        if index >= 0:
+            restart = pauses[index][1]
+            if restart is not None and record[fit.TIMESTAMP] < restart:
+                continue
+        kept.append(record)
+    return kept
+
+
+def stop_between(start: int, end: float, pauses: list[Pause] | None) -> int | None:
+    """When the timer stopped between two records, if it did."""
+    if pauses is None:
+        if start + MAX_GAP_S < end < math.inf:
+            return start
+        return None
+    first = bisect.bisect_left(pauses, start, key=lambda pause: pause[0])
+    if first < len(pauses) and pauses[first][0] < end:
+        return pauses[first][0]
+    return None
 
 
 def channel_values(record: fit.FieldValues) -> dict[str, float]:
@@ -141,37 +173,37 @@ def _distance_step(
 
 def build(
     records: list[fit.FieldValues],
-    stops: list[int] | None = None,
-    end: int | None = None,
+    pauses: list[Pause] | None = None,
+    end: float = math.inf,
 ) -> Timeline:
-    """The last record counts as one second, or lasts until end if the timer
-    ran that long."""
+    """A record lasts until the next one or until the timer stops. The last
+    one lasts until the timer stops or until end, and at least one second."""
     timeline = Timeline()
+    records = outside_pauses(records, pauses)
     paused = False
-    stretch_start = 0
     for index, record in enumerate(records):
-        span = 1
-        next_paused = False
-        if index + 1 < len(records):
-            following = records[index + 1][fit.TIMESTAMP]
-            gap = following - record[fit.TIMESTAMP]
-            if is_pause(record[fit.TIMESTAMP], following, stops):
-                next_paused = True
-            else:
-                span = gap
-        elif end is not None and not is_pause(record[fit.TIMESTAMP], end, stops):
-            span = max(1, end - record[fit.TIMESTAMP])
+        timestamp = record[fit.TIMESTAMP]
+        is_last = index + 1 == len(records)
+        until = end
+        if not is_last:
+            until = records[index + 1][fit.TIMESTAMP]
+        stop = stop_between(timestamp, until, pauses)
+        starts_stretch = paused or index == 0
         if paused:
             timeline.resumed_at.append(len(timeline))
-            stretch_start = len(timeline)
-            paused = False
+        paused = stop is not None
+        if stop is not None:
+            until = stop
+        span = 1
+        if until < math.inf:
+            span = int(until) - timestamp
         # The record at a timer stop marks the end of the stretch rather than
-        # a second of it; counting it added a second per pause.
-        if next_paused and len(timeline) > stretch_start:
-            span = 0
+        # a second of it, unless it's all the stretch has.
+        if is_last or starts_stretch:
+            span = max(1, span)
         values = channel_values(record)
         distance_step = None
-        if index + 1 < len(records):
+        if not is_last and stop is None:
             distance_step = _distance_step(
                 values.get("distance"), records[index + 1], span
             )
@@ -188,14 +220,13 @@ def build(
                     if distance_step is not None:
                         value = values["distance"] + distance_step * second
                 series.append(value)
-        paused = next_paused
     return timeline
 
 
 def build_legs(
     source: list[fit.FieldValues],
     legs: list[list[tuple[float, float]]],
-    stops: list[int] | None,
+    pauses: list[Pause] | None,
 ) -> Timeline:
     """The timer keeps running between the legs of a multisport file, so each
     leg is built on its own; together, the last record of one leg would stretch
@@ -208,5 +239,5 @@ def build_legs(
         # end just after the next one starts.
         end = min(max(end for _, end in windows), next_start)
         leg = [r for r in records(source, windows) if r[fit.TIMESTAMP] < end]
-        joined.append(build(leg, stops, end=int(end)))
+        joined.append(build(leg, pauses, end=int(end)))
     return joined
