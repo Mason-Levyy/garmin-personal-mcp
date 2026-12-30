@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Prompt recipes and a privacy checklist in the README (#61).
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
