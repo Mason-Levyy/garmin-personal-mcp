@@ -354,6 +354,23 @@ With Docker Compose, set it in `.env`, for example `GARMIN_MCP_TOOLS=common`. If
 your `compose.yaml` is from 0.6.0 or earlier, also add `- GARMIN_MCP_TOOLS`
 under `environment`.
 
+## Prompt recipes
+
+A few prompts to copy and adapt; change the dates to suit:
+
+- **Morning check-in:** "Summarize last night's sleep, HRV, and Body Battery, and flag anything that changed versus my last 7 days. Call out missing data instead of guessing."
+- **Weekly review:** "Review my activities and daily summaries for the last 7 days: total distance and time, the hardest session, and how sleep and resting heart rate moved alongside training."
+- **Compare sessions:** "Compare my last three long runs — pace, heart rate, laps, and time in zones — and say what actually differed."
+- **Trend check:** "Show my steps, resting heart rate, and weight over the last 28 days as weekly averages, and note any gaps."
+
+### Privacy checklist
+
+- **Load only what you need.** Set `GARMIN_MCP_TOOLS=common` (see above) or list specific groups or tools, so cycle, weight, and food-log tools aren't offered when you don't use them.
+- **Keep the key out of chat.** Never paste your Personal API key into a prompt, screenshot, issue, or commit; save it with `garmin-personal-mcp auth` or in `.env`, and delete or rotate it in Garmin Connect if it leaks.
+- **Mind the client.** This server talks only to Garmin, but tool results go to your MCP client and model — check their retention and training settings before asking about sensitive data.
+- **Redact before sharing.** Screenshots, exports, and downloaded activity files can expose routes, locations, dates, and profile details; check them before posting publicly.
+- **Keep HTTP local.** HTTP mode has no built-in authentication: bind to localhost and use an authenticating proxy or tailnet (see below), and never expose it directly to the internet.
+
 ## Remote / HTTP mode
 
 The default transport is stdio. For network clients:
