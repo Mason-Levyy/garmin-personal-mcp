@@ -702,22 +702,22 @@ def timer_event(offset, event_type):
     return {253: START + offset, 0: TIMER, 1: event_type}
 
 
-def test_timer_stops_are_none_without_timer_events():
-    assert timeline.timer_stops([{253: START, 0: 3, 1: 3}]) is None
-    assert timeline.timer_stops([timer_event(0, START_EVENT)]) == []
+def test_timer_pauses_are_none_without_timer_events():
+    assert timeline.timer_pauses([{253: START, 0: 3, 1: 3}]) is None
+    assert timeline.timer_pauses([timer_event(0, START_EVENT)]) == []
 
 
 def test_with_timer_events_only_a_stop_is_a_pause():
     samples = [record(0, hr=100), record(15, hr=110), record(100, hr=120)]
-    stops = timeline.timer_stops(
+    pauses = timeline.timer_pauses(
         [timer_event(0, START_EVENT), timer_event(20, STOP_ALL), timer_event(95, 0)]
     )
 
-    seconds = timeline.build(records_in(fit_with(samples)), stops)
+    seconds = timeline.build(records_in(fit_with(samples)), pauses)
 
-    assert len(seconds) == 16
+    assert len(seconds) == 21
     assert seconds.channels["heart_rate"][14] == 100
-    assert seconds.resumed_at == [15]
+    assert seconds.resumed_at == [20]
 
 
 def test_values_are_left_empty_past_a_minute_without_samples():
@@ -747,20 +747,60 @@ def test_decoupling_without_power_or_speed_names_neither():
     assert "power or speed" in result["not_computed"]
 
 
-def test_each_stretch_counts_the_seconds_between_its_first_and_stop_records():
+def test_each_stretch_lasts_until_the_timer_stops():
     samples = [record(t, hr=100) for t in (0, 5, 10, 40, 45)]
-    seconds = timeline.build(records_in(fit_with(samples)), [START + 12])
-    assert seconds.segments() == [(0, 10), (10, 16)]
+    seconds = timeline.build(records_in(fit_with(samples)), [(START + 12, START + 40)])
+    assert seconds.segments() == [(0, 12), (12, 18)]
 
 
 def test_a_lone_record_between_stops_still_counts_one_second():
     samples = [record(0, hr=100), record(30, hr=110), record(60, hr=120)]
-    seconds = timeline.build(records_in(fit_with(samples)), [START + 5, START + 35])
+    pauses = [(START, START + 30), (START + 30, START + 60)]
+    seconds = timeline.build(records_in(fit_with(samples)), pauses)
     assert seconds.channels["heart_rate"] == [100, 110, 120]
 
 
+def test_records_logged_while_the_timer_is_stopped_are_left_out():
+    samples = [record(t, hr=100) for t in (0, 5, 10, 50, 100, 105)]
+    pauses = [(START + 10, START + 100)]
+    seconds = timeline.build(records_in(fit_with(samples)), pauses)
+    assert seconds.segments() == [(0, 10), (10, 16)]
+
+
+def test_records_after_a_stop_without_a_restart_are_kept():
+    samples = [record(t, hr=100) for t in (0, 5, 10, 50, 55)]
+    pauses = [(START + 10, None)]
+    seconds = timeline.build(records_in(fit_with(samples)), pauses)
+    assert seconds.segments() == [(0, 10), (10, 16)]
+
+
+def test_the_last_record_lasts_until_the_timer_stops():
+    samples = [record(t, hr=100) for t in (0, 5)]
+    seconds = timeline.build(records_in(fit_with(samples)), [(START + 12, None)])
+    assert len(seconds) == 12
+
+
+def test_distance_is_not_filled_in_between_the_last_record_and_a_stop():
+    samples = [record(0, distance=0), record(5, distance=1500)]
+    samples += [record(60, distance=9000)]
+    pauses = [(START + 9, START + 60)]
+    seconds = timeline.build(records_in(fit_with(samples)), pauses)
+    assert seconds.channels["distance"][5:] == [15, None, None, None, 90]
+
+
+def test_saving_an_activity_while_paused_does_not_add_a_stop():
+    pauses = timeline.timer_pauses(
+        [
+            timer_event(0, START_EVENT),
+            timer_event(100, STOP_ALL),
+            timer_event(5000, STOP_ALL),
+        ]
+    )
+    assert pauses == [(START + 100, None)]
+
+
 def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
-    stops = timeline.timer_stops(
+    pauses = timeline.timer_pauses(
         [
             timer_event(0, START_EVENT),
             timer_event(100, STOP_ALL),
@@ -770,12 +810,12 @@ def test_a_stop_the_timer_restarts_from_within_ten_seconds_is_not_a_pause():
             timer_event(400, STOP_ALL),
         ]
     )
-    assert stops == [START + 200, START + 400]
+    assert pauses == [(START + 200, START + 260), (START + 400, None)]
 
 
 def test_two_stop_events_before_a_quick_restart_are_not_a_pause():
     stop_disable_all = 9
-    stops = timeline.timer_stops(
+    pauses = timeline.timer_pauses(
         [
             timer_event(0, START_EVENT),
             timer_event(100, STOP_ALL),
@@ -785,11 +825,11 @@ def test_two_stop_events_before_a_quick_restart_are_not_a_pause():
             timer_event(300, START_EVENT),
         ]
     )
-    assert stops == [START + 200]
+    assert pauses == [(START + 200, START + 300)]
 
 
 def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
-    stops = timeline.timer_stops(
+    pauses = timeline.timer_pauses(
         [
             timer_event(0, START_EVENT),
             timer_event(100, STOP_ALL),
@@ -797,7 +837,7 @@ def test_a_stop_and_restart_within_the_same_second_is_not_a_pause():
             timer_event(200, STOP_ALL),
         ]
     )
-    assert stops == [START + 200]
+    assert pauses == [(START + 200, None)]
 
 
 RUNNING, CYCLING, TRANSITION = 1, 2, 3
@@ -891,7 +931,7 @@ def test_a_pause_inside_a_leg_still_counts():
             fit_with([record(t, hr=150) for t in [*range(51), *range(80, 100)]])
         ),
         [[(START, START + 100)]],
-        [START + 50],
+        [(START + 50, START + 80)],
     )
     assert seconds.segments() == [(0, 50), (50, 70)]
 

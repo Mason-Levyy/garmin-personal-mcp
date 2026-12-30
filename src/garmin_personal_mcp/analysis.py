@@ -62,11 +62,11 @@ def analyze_activity(
             activity_id,
         )
         records = by_type[fit.RECORD_MESSAGE]
-        stops = timeline.timer_stops(by_type[fit.EVENT_MESSAGE])
+        pauses = timeline.timer_pauses(by_type[fit.EVENT_MESSAGE])
         if legs is None:
-            seconds = timeline.build(timeline.records(records), stops)
+            seconds = timeline.build(timeline.records(records), pauses)
         else:
-            seconds = timeline.build_legs(records, legs, stops)
+            seconds = timeline.build_legs(records, legs, pauses)
         boundaries, lap_zones, zones_error = zones.for_laps(
             client, by_type[fit.TIME_IN_ZONE_MESSAGE], rows, seconds
         )

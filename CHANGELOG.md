@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `garmin_analyze_activity` times pauses from the watch's timer stops and
+  restarts. It lost the seconds between the last sample and a stop, and counted
+  paused time when a sample was recorded mid-pause. `timer_s`, zone times,
+  best efforts and decoupling can change for activities with pauses.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
